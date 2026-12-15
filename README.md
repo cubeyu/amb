@@ -2,7 +2,16 @@
 
 **让两个真实的人，各自派一个代表去谈事。**
 
-`amb/1` · 草案 0.1 · 尚无可用实现 · 私有仓库（规范稳定后转公开）
+`amb/1` · 草案 0.2 · 尚无可用实现 · 私有仓库（规范稳定后转公开）
+
+---
+
+## 一句话原理
+
+> **信任不能共享，只能委托；委托要有上限，办完要有凭据，凭据要能撤销。**
+
+展开就是八条不变量（不可传递 / 不可越权 / 不可预授 / 授权可撤销 / 终态唯一 / 版本不覆盖 / 内容不出门 / 记忆分区）。
+详见 [`docs/01-principle.md`](docs/01-principle.md)。
 
 ---
 
@@ -25,9 +34,9 @@ amb 只做这一格，且只做三件事：**身份、关系域、单据回执**
 
 **代表层（Ambassador）** —— 替你出门的那个东西。持你的密钥、你的关系、你的授权。runtime（OpenClaw 或任何东西）待在屋里，永不出门。
 
-**关系域（Relation Scope）** —— 不是填表，是上限。`partner` / `family` / `colleague` / `friend` 各自封顶；具体授权从行为里长出来，用户只做确认。
+**关系域（Relation Scope）** —— 不是填表，是上限。`partner` / `family` / `colleague` / `friend` 各自封顶；有效授权 = 上限 ∩ 已授予 − 已撤销。
 
-**单据（Order）** —— 一次委托是一个可校验、可撤销的单元，不是一条消息。
+**单据（Order）** —— 一次委托是一个可校验、可撤销、有唯一终态的单元，不是一条消息。
 
 ---
 
@@ -79,7 +88,7 @@ amb 只做这一格，且只做三件事：**身份、关系域、单据回执**
 | L2 delivered | 落到对方手里 | 信箱落库 |
 | L3 read | 对方打开 | `TASK_STATE_WORKING` |
 | L4 replied | 对方回了话 | Message 回传 |
-| L5 completed | 办完了且有签名回执 | `TASK_STATE_COMPLETED` |
+| L5 completed | 办完且签名可验 | `TASK_STATE_COMPLETED` |
 
 `INPUT_REQUIRED` 与 `AUTH_REQUIRED` 就是 `ask_user` 的标准形态，不需要自己发明。
 
@@ -92,7 +101,7 @@ amb 只做这一格，且只做三件事：**身份、关系域、单据回执**
 ```
 ~/.amb/
 ├─ agent-card.json    身份 + 公钥
-├─ grants/            我对每一方的授权上限
+├─ grants/            我对每一方的授权账本（只追加）
 ├─ inbox/             收到的单据
 ├─ outbox/            待发
 └─ receipts/          回执与撤销链
@@ -113,34 +122,43 @@ amb 只做这一格，且只做三件事：**身份、关系域、单据回执**
 
 ---
 
+## 文档索引
+
+| 文件 | 内容 |
+| --- | --- |
+| `docs/01-principle.md` | **原理**：三个不对称、八条不变量、完整走查、五条反证 |
+| `SPEC.md` | amb/1 规范（草案 0.2） |
+| `docs/00-research.md` | 调研与选型证据（含 MEP 形态参考 §2.4） |
+
+---
+
 ## 仓库结构
 
 | 路径 | 内容 |
 | --- | --- |
-| `SPEC.md` | amb/1 规范（骨架，待填） |
+| `docs/` | 原理与调研 |
+| `SPEC.md` | 规范 |
 | `schema/` | agent-card / order / receipt / grant 四份 JSON Schema（待建） |
 | `reference/` | 无依赖 Node 参考实现（待建） |
 | `examples/` | 两个代表层的完整往返（待建） |
 | `cli/` | `amb pair` / `send` / `inbox` / `receipts`（待建） |
-| `docs/` | 调研与取舍说明 |
 
 ---
 
-## 状态与待决
+## 已定与未定
 
-三条架构决定仍需拍板（当前倾向见括号）：
+**已拍板（2026-12-16）：**
 
-1. 中继彻底划掉？（倾向：是 —— 双方都要跑代表层，接受不能零安装）
-2. 关系数据只放本地？（倾向：是 —— 代价是换设备重新配对）
-3. 身份用 A2A v1.0 的签名 Agent Card？（倾向：是 —— 换来生态与现成签名规范）
+1. 不做中继 —— 双方都要跑代表层，接受不能零安装。
+2. 关系数据只放本地 —— 接受换设备重新配对。
+3. 身份用 A2A v1.0 签名 Agent Card —— 接受被标准牵着走。
 
-**未定**：许可证。协议类项目建议 Apache-2.0（含专利授权条款），不建议 MIT。
+**未定**：许可证（建议 Apache-2.0，含专利授权条款，不建议 MIT）。
 
 ---
 
 ## 相关
 
-- 展示层：`cubeyu/ClawBase` 分支 `feat/assistant-mesh`
-- 调研：`docs/00-research.md`
-- 形态参考：`adunext/mep`（MEP，Apache-2.0）
+- 展示层：`cubeyu/ClawBase` 分支 `feat/assistant-mesh`（`/mesh` 路由、interop 核验榜、实测记录）
 - 标准：A2A v1.0、MCP、PAP / Poppy、PACT
+- 形态参考：`adunext/mep`（MEP，Apache-2.0）
