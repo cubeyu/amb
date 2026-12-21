@@ -1,8 +1,8 @@
 {
   "amb": 1,
   "order": "o-8a07",
-  "from": "did:amb:5R4RPnow15I2DeardpS5-v",
-  "to": "did:amb:b3roO2nBBcfedSCf1_SAjY",
+  "from": "did:amb:oLnticyWO1-UJU1zAFWEW_",
+  "to": "did:amb:woxSbqBaNOAWCGLroix3nw",
   "scope": "calendar.free_busy",
   "base": "rev-17",
   "ask": {
@@ -13,6 +13,6 @@
     ]
   },
   "deadline": "2030-12-18T12:00:00Z",
-  "origin": "did:amb:5R4RPnow15I2DeardpS5-v",
-  "sig": "JEHXaISvUFYwEc_m-WO-nEMHQ0pJUVy2xFH1u2ER3B7nh8H0sPDruJfDB5jhwHmzBg44pfpmZLXCeEMWt67oDg"
+  "origin": "did:amb:oLnticyWO1-UJU1zAFWEW_",
+  "sig": "esq_kKz-9QaypKJ13ZXs4hG_y2D2SzvC_BS4uyp62OoWQhhjKX2LAcLNo4W3-cF5TJmEy9fds2M7t-7pm82RBg"
 }

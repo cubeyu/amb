@@ -113,6 +113,14 @@ amb 只做这一格，且只做三件事：**身份、关系域、单据回执**
 
 ---
 
+## 实现状态（0.2 参考实现）
+
+`schema/` 与 `reference/verify.mjs` + `fixtures/` 已落地：零第三方依赖（仅 Node 内置 `crypto`/`fs`/`path`），`node reference/verify.mjs fixtures` 退出码 0 才算过。
+
+**已知降级（G22）**：`send.confirm` 是 I3 的实现补充字段，其 `by` 与单据 `origin` **同源、共用一把 Ed25519 密钥**。也就是说 `confirm.sig` 证明的是「持这把代表层密钥的人确认了这一次动作」，不是「自然人本人用独立密钥确认」。verify 遇到 `confirm.by == origin` 会打印 `WARNING: I3 当前只在同源密钥假设下成立`，不静默通过。该项**接受但不算已解决**，见 `docs/02-schema-retrofit.md` G22。
+
+---
+
 ## 明确不做
 
 - **不做中继**：不接管正文。收录与公证交给 ClawBase（只有目录 + 哈希见证）。理由见 `docs/00-research.md` §1.1。

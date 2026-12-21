@@ -1,0 +1,26 @@
+{
+  "name": "A 的代表层",
+  "description": "amb 参考实现用的代表层身份卡",
+  "version": "0.2.0",
+  "supportedInterfaces": [],
+  "capabilities": {
+    "streaming": false
+  },
+  "skills": [],
+  "defaultInputModes": [
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "application/json"
+  ],
+  "amb_ext": {
+    "did": "did:amb:oLnticyWO1-UJU1zAFWEW_",
+    "publicKey": "ruIxy4LsWKxUwv5UbjmW86ddH67tUErG4iNdtXbOhWo"
+  },
+  "signatures": [
+    {
+      "protected": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpPU0UiLCJraWQiOiJkaWQ6YW1iOkFBQUFBQUFBQUFBQUFBQUFBQUFBQUEifQ",
+      "signature": "PeN3XuGdQ5weX-I1-3vR_FzGGVoFRnYkpmaeLqv8XtK7yJCriCDgH6mLwmhsgD0zx_UrjFfX9bC6jVP8cwtSAg"
+    }
+  ]
+}

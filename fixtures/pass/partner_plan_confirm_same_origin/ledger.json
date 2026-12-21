@@ -1,0 +1,8 @@
+{
+  "relation": "partner",
+  "granted": [
+    "plan.confirm"
+  ],
+  "revoked": false,
+  "rev": "rev-06"
+}
