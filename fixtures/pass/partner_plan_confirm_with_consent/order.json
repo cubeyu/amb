@@ -1,8 +1,8 @@
 {
   "amb": 1,
   "order": "o-7f3c",
-  "from": "did:amb:5R4RPnow15I2DeardpS5-v",
-  "to": "did:amb:b3roO2nBBcfedSCf1_SAjY",
+  "from": "did:amb:oLnticyWO1-UJU1zAFWEW_",
+  "to": "did:amb:woxSbqBaNOAWCGLroix3nw",
   "scope": "plan.confirm",
   "base": "rev-05",
   "ask": {
@@ -13,12 +13,12 @@
     ]
   },
   "deadline": "2030-12-18T12:00:00Z",
-  "origin": "did:amb:5R4RPnow15I2DeardpS5-v",
+  "origin": "did:amb:oLnticyWO1-UJU1zAFWEW_",
   "confirm": {
-    "by": "did:amb:5R4RPnow15I2DeardpS5-v",
+    "by": "did:amb:oLnticyWO1-UJU1zAFWEW_",
     "order": "o-7f3c",
     "scope": "plan.confirm",
-    "sig": "LtraGDeV8bQEm-vY4jjUueO_8sOcqgSWpiUlRVON6zgc7Qj2CTbSG8nR0e8_MoeKqBFAAsoWdrYFgQCucM-gAg"
+    "sig": "IEvhQWraYTKlqlurJO5di_kyJf8JJBBYDPAyEmRUeW35YsQNg14TtLJFy2i6IrPLk8TqVk07WgrpjCwQ6deSCQ"
   },
-  "sig": "ctNFTEfbfByS3FSCKEpx_eXzrOJbslbsKFafUAso3eOb2mYswxqa1aAfmR-RI0LnS6Pjvq7MsL_3GF_bTZtgAQ"
+  "sig": "t0Z6KUgfCS8pCmOFPZ-wh23zMRVE2MjWHNJMZVKBCBIGADsldORm9ZmO-EfuNrtJ62Y5Ifj5sJ8QenLUYvsVCg"
 }

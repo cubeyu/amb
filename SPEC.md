@@ -94,3 +94,12 @@
 
 - 版本号走 `amb` 字段（整数主版本）。
 - 一致性要求章节待写：参考 MEP §15 的写法，给出最小实现清单，使第三方可自称 compliant。
+
+## 11. 实现状态
+
+> 本节只描述实现现状，不改上文任何判定口径与不变量条文。
+
+- 参考实现：`schema/card.json`、`schema/send.json`、`schema/receipt.json`（draft 2020-12），`reference/verify.mjs`（零第三方依赖，仅 Node 内置模块），`fixtures/`（pass / reject 用例）。
+- 实现补充字段：`send.confirm = { by, order, scope, sig }`，承载第 3 节「高风险动作需本人当次确认」与第 7 节第 5 步，SPEC 尚未收录该字段。
+- **已知降级（G22）**：`confirm.by` 与单据 `origin` 同源、**共用一把 Ed25519 密钥**。`confirm.sig` 验证的是「持该代表层密钥者确认了这一次动作」，**不是**「自然人本人以独立密钥确认」。参考实现在 `confirm.by == origin` 时打印 `WARNING: I3 当前只在同源密钥假设下成立`，不静默通过。
+- 该降级已接受，但不算已解决；补齐需要自然人侧独立密钥或一条 principal 授权链。详见 `docs/02-schema-retrofit.md` G22。

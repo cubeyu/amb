@@ -1,0 +1,18 @@
+{
+  "amb": 1,
+  "order": "o-8a09",
+  "from": "did:amb:oLnticyWO1-UJU1zAFWEW_",
+  "to": "did:amb:woxSbqBaNOAWCGLroix3nw",
+  "scope": "calendar.free_busy",
+  "base": "rev-18",
+  "ask": {
+    "kind": "free_time",
+    "window": [
+      "2030-12-19",
+      "2030-12-21"
+    ]
+  },
+  "deadline": "2030-12-18T12:00:00Z",
+  "origin": "did:amb:oLnticyWO1-UJU1zAFWEW_",
+  "sig": "6ovV8-nycNRzcKLtRal2GbmRpsQKVhKivJCBXEb_x9Gf8dk5SqnRVYtSmGJ2CDqYmgF1CwRRHB6kEmrgs10gCQ"
+}
