@@ -179,6 +179,7 @@
 24. **G24 · schema 是入口闸门，verify 不做 schema 校验**（测试发现 D3）：`reference/verify.mjs` 只做手写的 required/枚举检查，**不实现** `additionalProperties`、`pattern`、`format` 等 JSON Schema 关键字。口径：输入必须先过 `schema/*.json`，verify 假设输入已合法；因此 `url` 之类的未知字段在 verify 里不会导致拒绝，只会被 schema 拒。
 25. **G25 · `ledger.revoked` 缺省视为「未撤销」（fail-open）**（测试发现 D7）：本地账本约定缺口。缺字段时不拒绝，等 SPEC 规定账本必填项后再收紧。
 26. **G26 · `ledger.granted` 不参与判定**（测试发现 D2）：verify 只判 `ceiling` 与关系是否存在/撤销；`granted`（I4 的「已授过」）未读。属 G4（ceiling/granted/revoked 三层顺序）的一部分，本块不解决；**本文档不声称已实现 `granted`**。
+27. **G27 · 与 A2A 0.3.x 不兼容（明确取舍，不写兼容层）**：用户 2026-12-22 裁决——`schema/card.json` 只认 A2A v1.0 官方 §4.4.1 的 14 个成员，0.3.x 的卡直接拒（`url`/`protocolVersion`/`preferredTransport`/`supportsAuthenticatedExtendedCard`/`additionalInterfaces`/顶层 `extensions`/`security` 均在 `additionalProperties: false` 下被拒），**不提供兼容层、不做双读**。代价：0.3.x 代表层必须升级到 v1.0 才能被本实现接受；收益：白名单与官方定义一一对应，不引入「两套成员名」的长期维护面。若将来要兼容，需另开一条裁决并同步改 G21(b)。
 
 ### 测试工程师自检项对照（D1–D12）
 
