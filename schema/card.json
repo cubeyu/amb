@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "amb/1 agent card",
+  "description": "代表层的身份声明（README 第 102 行的 agent-card，SPEC §2）。顶层 = A2A v1.0 Agent Card 既有成员白名单 + amb 自有扩展命名空间 amb_ext；白名单之外直接拒。did 只做索引，信任来源是 signatures[]。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["amb_ext", "signatures"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "A2A v1.0 AgentCard 既有成员。"
+    },
+    "description": {
+      "type": "string",
+      "description": "A2A v1.0 AgentCard 既有成员。"
+    },
+    "version": {
+      "type": "string",
+      "description": "A2A v1.0 AgentCard 既有成员（卡版本，非 amb 主版本）。"
+    },
+    "protocolVersion": {
+      "type": "string",
+      "description": "A2A v1.0 AgentCard 既有成员。"
+    },
+    "supportedInterfaces": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "A2A v1.0 重构后的接口声明（docs/00-research.md §2.2 第 99 行）。"
+    },
+    "provider": {
+      "type": "object",
+      "description": "A2A v1.0 AgentCard 既有成员。"
+    },
+    "capabilities": {
+      "type": "object",
+      "description": "A2A v1.0 AgentCard 既有成员。"
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "A2A v1.0 AgentCard 既有成员；skills 与关系域的映射规则仍是 SPEC §2 第 27 行的 TODO。"
+    },
+    "securitySchemes": {
+      "type": "object",
+      "description": "A2A v1.0 AgentCard 既有成员。"
+    },
+    "security": {
+      "type": "array",
+      "description": "A2A v1.0 AgentCard 既有成员。"
+    },
+    "defaultInputModes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "A2A v1.0 AgentCard 既有成员。"
+    },
+    "defaultOutputModes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "A2A v1.0 AgentCard 既有成员。"
+    },
+    "documentationUrl": {
+      "type": "string",
+      "description": "A2A v1.0 AgentCard 既有成员。"
+    },
+    "iconUrl": {
+      "type": "string",
+      "description": "A2A v1.0 AgentCard 既有成员。"
+    },
+    "signatures": {
+      "type": "array",
+      "minItems": 1,
+      "description": "A2A v1.0 成员，JWS + RFC 8785 签名链，amb 的唯一信任来源（SPEC §2 第 24 行）。内部结构为本阶段自定，见 docs/02-schema-retrofit.md G18。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["protected", "signature"],
+        "properties": {
+          "protected": {
+            "type": "string",
+            "description": "JWS 受保护头（base64url），含 alg/kid 等。"
+          },
+          "signature": {
+            "type": "string",
+            "description": "JWS 签名值（base64url）。"
+          }
+        }
+      }
+    },
+    "amb_ext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["did", "publicKey"],
+      "description": "amb 自有扩展的唯一命名空间（用户 2026-12-21 追加确认）。amb 的字段只允许出现在这里。",
+      "properties": {
+        "did": {
+          "type": "string",
+          "pattern": "^did:amb:[A-Za-z0-9_-]{22}$",
+          "description": "did:amb:<base64url(sha256(pubkey))[:22]>，只做索引、不作信任来源（SPEC §2 第 23、25 行）。"
+        },
+        "publicKey": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$",
+          "description": "ed25519 公钥（SPEC §2 第 23 行），base64url 无填充编码的 32 字节原始公钥；字段名与编码为本阶段自定，见 G17。"
+        }
+      }
+    }
+  }
+}

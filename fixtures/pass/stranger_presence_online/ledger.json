@@ -1,0 +1,8 @@
+{
+  "relation": "stranger",
+  "granted": [
+    "presence.online"
+  ],
+  "revoked": false,
+  "rev": "rev-01"
+}

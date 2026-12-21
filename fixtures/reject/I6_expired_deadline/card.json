@@ -1,0 +1,20 @@
+{
+  "name": "A 的代表层",
+  "version": "0.2.0",
+  "protocolVersion": "1.0",
+  "capabilities": {
+    "streaming": false
+  },
+  "skills": [],
+  "supportedInterfaces": [],
+  "amb_ext": {
+    "did": "did:amb:5R4RPnow15I2DeardpS5-v",
+    "publicKey": "spwgvsT3G8VAu-w1w9TbVNAL-T-WxLw9wy8Z1HnuOjM"
+  },
+  "signatures": [
+    {
+      "protected": "eyJhbGciOiJFZERTQSIsImtpZCI6ImRpZDphbWI6NVI0UlBub3cxNUkyRGVhcmRwUzUtdiJ9",
+      "signature": "luSOdZGXTtshnj727hOJxTmSE8N7TyaIMVRHNs_aLPl222vUUn8cdTp2_PAPipy1BDlZl593_lDXsPoLi-1BDA"
+    }
+  ]
+}

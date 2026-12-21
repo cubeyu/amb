@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "amb/1 order",
+  "description": "一次委托的单据（README 的 order，SPEC §4「单据」）。字段来源：SPEC.md §4 第 46-49 行、§3 第 31-40 行、§7 第 73-79 行；docs/01-principle.md §4、§6。required 中 origin/sig/deadline 为 I1/I6 判定所必需，SPEC §4 必填清单未含；confirm 为 I3 的【实现补充】。逐项理由见 docs/02-schema-retrofit.md。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["amb", "order", "from", "to", "scope", "base", "ask", "origin", "sig", "deadline"],
+  "properties": {
+    "amb": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "整数主版本（SPEC §10 第 95 行）。"
+    },
+    "order": {
+      "type": "string",
+      "minLength": 1,
+      "description": "单据 ID，唯一；一单只能有一次终态回执（SPEC §4 第 46、49 行）。格式未定，见 G8。"
+    },
+    "from": {
+      "$ref": "#/$defs/did",
+      "description": "发起方 did（SPEC §4 第 46 行）。"
+    },
+    "to": {
+      "$ref": "#/$defs/did",
+      "description": "接收方 did（SPEC §4 第 46 行）。"
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "plan.confirm",
+        "message.relay",
+        "calendar.free_busy",
+        "todo.shared",
+        "plan.propose",
+        "presence.online"
+      ],
+      "description": "关系域取值，必须在该关系类型的 ceiling(type) 内（SPEC §3 第 31-37 行、§4 第 46 行）。枚举只收文档出现的六个取值，未知 scope 直接拒（I2）。"
+    },
+    "base": {
+      "type": "string",
+      "minLength": 1,
+      "description": "发送方最后一次看到的对端状态版本；对端用当前版本校验，不匹配即 E_STALE（SPEC §4 第 46-47 行，I6）。"
+    },
+    "ask": {
+      "type": "object",
+      "description": "请求内容，示例含 kind/window（SPEC §4 第 46 行；README 第 55 行）。内部结构未定义，见 G7。"
+    },
+    "deadline": {
+      "type": "string",
+      "format": "date-time",
+      "description": "过期时间，过期后单据自动失效、对端不需处理（SPEC §4 第 48 行，I6 的过期一半）。必填性为 SPEC 未定项，本阶段按 I6 需要设为必填，见 G9。"
+    },
+    "origin": {
+      "$ref": "#/$defs/did",
+      "description": "授权来源方 did，必须与签名者一致，否则 E_FORWARD（SPEC §7 第 75 行，I1）。必填性为 SPEC 未定项，见 G10。"
+    },
+    "sig": {
+      "type": "string",
+      "minLength": 1,
+      "description": "单据签名，验签是判定第 1 步（SPEC §7 第 73 行；docs/01-principle.md §7 第 147 行）。签名对象未规定，见 G11；编码未定，见 G12。"
+    },
+    "confirm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by", "order", "scope", "sig"],
+      "description": "【实现补充，用户 2026-12-21 确认】本人当次确认凭证，I3 的唯一判定依据。scope 为 plan.confirm 时必填（见本文件 allOf）。签名对象 = 除 sig 外全部字段的 RFC 8785 序列化，须能被独立 Ed25519 验签；不是布尔。",
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/did",
+          "description": "被授权人 did；代表层持该自然人的 ed25519 密钥（SPEC §2 第 23 行），故与 origin 同源。身份归属规则见 G22。"
+        },
+        "order": {
+          "type": "string",
+          "minLength": 1,
+          "description": "绑定的单据 id，必须等于本单据的 order；确认只对一单有效（I3 不可复用）。"
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "plan.confirm",
+            "message.relay",
+            "calendar.free_busy",
+            "todo.shared",
+            "plan.propose",
+            "presence.online"
+          ],
+          "description": "本次动作，必须等于本单据的 scope；确认只对这一次动作有效。"
+        },
+        "sig": {
+          "type": "string",
+          "minLength": 1,
+          "description": "被授权人对本确认对象的 Ed25519 签名（base64url）。"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["scope"],
+        "properties": {
+          "scope": {
+            "const": "plan.confirm"
+          }
+        }
+      },
+      "then": {
+        "required": ["confirm"]
+      }
+    }
+  ],
+  "$defs": {
+    "did": {
+      "type": "string",
+      "pattern": "^did:amb:[A-Za-z0-9_-]{22}$"
+    }
+  }
+}

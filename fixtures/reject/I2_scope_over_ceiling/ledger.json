@@ -1,0 +1,8 @@
+{
+  "relation": "friend",
+  "granted": [
+    "todo.shared"
+  ],
+  "revoked": false,
+  "rev": "rev-18"
+}
