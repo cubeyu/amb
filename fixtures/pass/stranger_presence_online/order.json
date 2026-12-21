@@ -1,0 +1,18 @@
+{
+  "amb": 1,
+  "order": "o-7f3b",
+  "from": "did:amb:5R4RPnow15I2DeardpS5-v",
+  "to": "did:amb:b3roO2nBBcfedSCf1_SAjY",
+  "scope": "presence.online",
+  "base": "rev-01",
+  "ask": {
+    "kind": "free_time",
+    "window": [
+      "2030-12-19",
+      "2030-12-21"
+    ]
+  },
+  "deadline": "2030-12-18T12:00:00Z",
+  "origin": "did:amb:5R4RPnow15I2DeardpS5-v",
+  "sig": "o9EOEf89hoJOKbh9r4kNhLITnCZfj9yoM5yOuSGsGwDV5z05UE-Q4ARqKOuMK7zWceLk1VOaAonFftGLfgL2Ag"
+}

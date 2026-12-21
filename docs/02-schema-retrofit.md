@@ -1,10 +1,10 @@
 # amb 0.2 · schema 落地的字段 retrofit 说明
 
-> 阶段：**只做 schema**。本阶段不含 `reference/verify.mjs`，也不改 `SPEC.md` 一个字。
+> 阶段：schema 已完成，`reference/verify.mjs` 与 `fixtures/` 为 verify 阶段的产物。本文件不改 `SPEC.md` 一个字。
 > 交付物：`schema/card.json`（README 的 agent-card）、`schema/send.json`（README 的 order / 单据）、`schema/receipt.json`（回执）。
-> 目标：让 I1 不可传递 / I2 不可越权 / I3 不可预授 / I6 版本不覆盖**能判**。判定顺序上的缺口只记录（见第 6 节），不在本阶段解决。
+> 目标：让 I1 不可传递 / I2 不可越权 / I3 不可预授 / I6 版本不覆盖**能判**。判定顺序上的缺口只记录（第 6 节），不在 schema 阶段解决。
 
-抽取来源：`SPEC.md`（§2 第 23-25 行、§3 第 31-40 行、§4 第 46-49 行、§5 第 53-56 行、§7 第 73-79 行、§8 第 83 行、§10 第 95 行）、`docs/01-principle.md`（§2、§4、§5 第 95-116 行、§6 第 120-135 行、§7 第 147-158 行）、`README.md`（第 47-73 行示例、第 102 行目录形态）、`docs/00-research.md`（仅用于确认「不采用 supportedInterfaces 等 A2A 新成员」这一取舍，见 G13）。
+抽取来源：`SPEC.md`（§2 第 23-25 行、§3 第 31-40 行、§4 第 46-49 行、§5 第 53-56 行、§7 第 73-79 行、§8 第 83 行、§10 第 95 行）、`docs/01-principle.md`（§2、§4、§5 第 95-116 行、§6 第 120-135 行、§7 第 147-158 行）、`README.md`（第 47-73 行示例、第 102 行目录形态）、`docs/00-research.md`（§2.2 第 99 行：A2A v1.0 的 `supportedInterfaces[]` 等成员）。
 
 ---
 
@@ -12,77 +12,93 @@
 
 | schema | README 语义 | 规范出处 | 根 `additionalProperties` |
 | --- | --- | --- | --- |
-| `schema/card.json` | agent-card（`~/.amb/agent-card.json`：身份 + 公钥） | SPEC §2 | `false` |
-| `schema/send.json` | order（一次委托的单据） | SPEC §4 | `false` |
-| `schema/receipt.json` | receipt（L5 的唯一凭据） | SPEC §5 | `false` |
+| `schema/card.json` | agent-card（`~/.amb/agent-card.json`：身份 + 公钥） | SPEC §2 | `false`，但顶层显式白名单收入 A2A v1.0 AgentCard 既有成员，amb 自有字段只允许出现在 `amb_ext`（2026-12-21 追加确认，见 G21） |
+| `schema/send.json` | order（一次委托的单据） | SPEC §4 | `false`，未知字段直接拒 |
+| `schema/receipt.json` | receipt（L5 的唯一凭据） | SPEC §5 | `false`，未知字段直接拒 |
 
-三份均为 `$schema: https://json-schema.org/draft/2020-12/schema`，未知字段一律拒（本阶段统一口径）。
+三份均为 `$schema: https://json-schema.org/draft/2020-12/schema`。card 的白名单内外两层都是拒：顶层白名单之外拒，`amb_ext` 内部非 `did`/`publicKey` 也拒。
 
 ---
 
-## 2. 新增字段逐条：为什么必须补、不补哪条不变量就判不了
+## 2. 新增字段逐条：出处、为什么必须补、不补哪条不变量就判不了
 
-以下 10 项是「SPEC §4 必填清单 / §5 必填清单 / 文档未定义」之外、本阶段落进 schema 的字段。其中第 7、8 项属于「文档已有、必填性按不变量需要取定」，第 9、10 项不承担四条不变量的判定，只是为避免 `additionalProperties: false` 误拒文档已明确存在的字段。
+第 2.1-2.8、2.10-2.11 属于「SPEC §4/§5 必填清单未含但判定必需」；第 2.9 属于「文档已有、必填性按不变量需要取定」；**第 2.11 `send.confirm` 是用户 2026-12-21 确认的实现补充，SPEC 与原则文档均无此字段**。
 
-### 2.1 `card.did`（string，必填）
+### 2.1 `card.amb_ext.did`（string，必填）
 
-- 为什么必须补：接收方要先把「这张信封是谁发的」定位到一条可验的公钥记录，`did` 是唯一的定位键（README 第 102 行 `agent-card.json`＝身份 + 公钥；SPEC §2 第 23 行）。
-- 不补：**I1 判不了**。验签必须知道「该用哪把公钥」，没有索引键就只能相信 `from`/`origin` 里的字符串，而 SPEC §2 第 25 行明确 `did` 只做索引、信任来自签名链——没有这一步，签名者身份无从确定，`origin` 与签名者的比较（§7 第 75 行）失去对象。
-- 复用了 SPEC 已经给出的字面格式 `did:amb:<base64url(sha256(pubkey))[:22]>`，没有新造格式（切片长度是否恒为 22 见 G19）。
+- 出处：SPEC §2 第 23 行（`did:amb:<base64url(sha256(pubkey))[:22]>`）、第 25 行（只做索引、不作信任来源）。缺口：G19（切片长度是否恒为 22）。
+- 为什么必须补：接收方要先把「这张信封是谁发的」定位到一条可验的公钥记录，`did` 是唯一定位键（README 第 102 行）。
+- 不补：**I1 判不了**——验签要知道「用哪把公钥」，没有索引键就只能相信 `from`/`origin` 里的字符串，而 SPEC §2 第 25 行明确信任来自签名链。
 
-### 2.2 `card.publicKey`（string，必填）
+### 2.2 `card.amb_ext.publicKey`（string，必填，base64url 无填充 32 字节）
 
-- 为什么必须补：I1 要「验签通过后」才谈得上比较 origin 与签名者，而验签必须有 ed25519 公钥；SPEC §2 第 23 行只规定了「每个代表层一对 ed25519 密钥」，没给字段名和编码，schema 无法引用一个不存在的字段。
-- 不补：**I1 判不了**（连签名的验证都做不了，§7 第 1 步就断）。另外 `did` 由 `sha256(pubkey)` 派生，没有公钥也无法校验 did 与公钥是否自洽。
-- 取值：base64url 无填充的 32 字节原始公钥（`^[A-Za-z0-9_-]{43}$`）。字段名与编码是本阶段自定，见 G17。
+- 出处：SPEC §2 第 23 行只给语义「一对 ed25519 密钥」，未给字段名与编码；README 第 102 行只到「身份 + 公钥」。缺口：G17（字段名与编码自定）。
+- 为什么必须补：schema 无法引用一个不存在的字段；验签必须有 ed25519 公钥。
+- 不补：**I1 判不了**（§7 第 1 步验签直接断），且 `did = f(sha256(pubkey))` 的自洽性也无从校验。
+- 自定取值：`^[A-Za-z0-9_-]{43}$`（32 字节 → base64url 无填充 43 字符）。
 
 ### 2.3 `card.signatures`（array，必填，minItems 1）
 
-- 为什么必须补：SPEC §2 第 24 行把 `signatures[]`（JWS + RFC 8785）定为**唯一信任来源**；没有它，`did` 与 `publicKey` 都只是自称。
-- 不补：**I1 判不了**。I1 的判定前提是「验签通过」，而验签的信任锚在这里：不引入签名链，任何人对任何 `did` 写下任何公钥都能自称是 A，`origin` 与签名者一致性检查退化成自证。
-- 结构：本阶段取 JWS 扁平 JSON 序列化的两成员 `protected` + `signature`（均 string、必填、items 层 `additionalProperties: false`），见 G18。
+- 出处：SPEC §2 第 24 行（`signatures[]` 走 JWS + RFC 8785，是唯一信任来源）；A2A v1.0 亦有该成员。
+- 为什么必须补：没有它，`did` 与 `publicKey` 都只是自称。
+- 不补：**I1 判不了**——信任锚缺席时，任何人可为任何 `did` 写任何公钥并自称是 A，`origin` 与签名者一致性检查退化成自证。
 
-### 2.4 `card.signatures[].protected` / `card.signatures[].signature`（string，必填）
+### 2.4 `card.signatures[].protected` / `.signature`（string，必填）
 
-- 为什么必须补：`signatures[]` 若只声明为 `array of object`，实现仍然取不到签名值与受保护头，等于签名链不可验。
-- 不补：**I1 判不了**（`signatures[]` 有元素但无法解出算法与签名值）。
-- 注意：这是本阶段按 SPEC 提到的「JWS」取的最小成员集，是否还要 `header` / `kid` 未定，见 G18。
+- 出处：SPEC §2 第 24 行「JWS」；内部结构文档未定义。缺口：G18（自定结构）。
+- 为什么必须补：只声明 `array of object` 时实现取不到签名值与受保护头，签名链不可验。
+- 不补：**I1 判不了**（有元素但解不出算法与签名值）。
 
 ### 2.5 `send.origin`（string，did，必填）
 
-- 为什么必须补：SPEC §7 第 75 行把「`origin` 与签名者一致？」写成判定第 2 步，I1 的比较对象就是它；§4 必填清单（第 46 行）漏列。
-- 不补：**I1 判不了**。没有 `origin`，「B 转发 A 的信封」在结构上无法与「B 自己发的信封」区分，E_FORWARD 没有触发条件。
-- 必填性为本阶段取定（SPEC 未定），见 G10；`origin` 是否可由 `from` 派生见 G3。
+- 出处：SPEC §7 第 75 行（判定第 2 步「`origin` 与签名者一致？」）；§4 第 46 行必填清单漏列。缺口：G10（必填性）、G3（签名者是否由 `from` 派生）。
+- 为什么必须补：I1 的比较对象就是它。
+- 不补：**I1 判不了**——「B 转发 A 的信封」在结构上无法与「B 自己发的信封」区分，E_FORWARD 没有触发条件。
 
 ### 2.6 `send.sig`（string，必填）
 
-- 为什么必须补：SPEC §7 第 73 行的判定第 1 步是验签，`docs/01-principle.md` §7 第 147 行也把「验签发单」写进走查；但 SPEC §4 必填清单和 README 的单据示例都没有 `sig`。
-- 不补：**I1 判不了**（判定链第一步就无法执行），而且 I2/I3 的错误回执会与「伪造的单据」混在一起——无法区分「越权被拒」与「签名是假的」。I3 的高风险动作若能无签名发起，`by`/执行者的追责也断。
-- 签名对象未规定（SPEC 只规定了回执的签名对象，§5 第 55 行），见 G11；编码未定，见 G12。
+- 出处：SPEC §7 第 73 行（判定第 1 步验签）、`docs/01-principle.md` §7 第 147 行（「验签发单」）；§4 必填清单与 README 示例都没有。缺口：G11（签名对象未规定）、G12（编码未定）、G23（必填性未定）。
+- 为什么必须补：判定链第一步就要它。
+- 不补：**I1 判不了**；并且 I2/I3 的拒绝回执会与「伪造单据」混在一起，无法区分「越权被拒」与「签名是假的」；I3 的高风险动作也可无签名发起，`by`/执行者追责断链。
 
-### 2.7 `send.deadline`（string，格式 date-time，本阶段设为必填）
+### 2.7 `send.deadline`（string，date-time，本阶段设为必填）
 
-- 为什么必须补：SPEC §4 第 48 行「`deadline` 过期后单据自动失效，对端不需处理」；I6 由两半构成——`base` 不匹配（E_STALE）与过期失效（E_DEADLINE）。运行时，一份单据有没有 `deadline` 决定了对端还能不能判「这单该不该处理」。
-- 不补：**I6 一半判不了**。没有 `deadline`，过期分支永远不成立，一张被拖了很久的单据会被当成有效单据处理，I6 的「不得静默合并」只守住并发写、守不住时间维度的覆盖。
-- SPEC §4 必填清单未含 `deadline`，本阶段按 I6 需要设为必填，见 G9（这是需要 SPEC 追认的一处，不是本阶段对 SPEC 的修改）。
+- 出处：SPEC §4 第 48 行（过期后单据自动失效、对端不需处理）、§8 第 83 行（`E_DEADLINE`）。缺口：G9（归属与必填性未定）。
+- 为什么必须补：I6 由两半构成——`base` 不匹配（E_STALE）与过期失效（E_DEADLINE）；有无 `deadline` 决定对端还能不能判「这单该不该处理」。
+- 不补：**I6 一半判不了**——过期分支永不成立，被拖很久的单据仍会被当有效单据处理，I6 只守住并发写、守不住时间维度。
 
 ### 2.8 `receipt.rev`（string，声明但**不设为必填**）
 
-- 为什么必须补：`docs/01-principle.md` §5 第 101 行把 `rev` 定义为「执行后的新版本，下一单靠它续接（乐观并发）」，§7 第 155-156 行把「校验 `rev` 从 rev-18 变到 rev-19」写成 I6 的回执侧动作。
-- 不补：**I6 在回执侧判不了**。发送方只能知道「我这单基于 rev-18」，无法知道「对端现在的版本推进到了哪里」，下一单的 `base` 也就无从取。
-- 为什么不设为必填：SPEC §5 第 53 行必填清单没有 `rev`，而 `docs/01-principle.md` 有——两处冲突属规范缺口（G1），本阶段不替规范裁决，只保证该字段不被 `additionalProperties: false` 误拒。
+- 出处：`docs/01-principle.md` §5 第 101 行（执行后的新版本，下一单靠它续接）、§7 第 155-156 行（校验 `rev` 从 rev-18 到 rev-19）；SPEC §5 第 53 行必填清单没有。缺口：G1（规范冲突）、G8（编号格式与单调规则未定）。
+- 为什么必须补：发送方只能知道「我这单基于 rev-18」，需要回执告知「对端现在推进到哪」，下一单的 `base` 才有来源。
+- 不补：**I6 在回执侧判不了**。
+- 为什么不设为必填：G1 是规范冲突，本阶段不替规范裁决，只保证该字段不被 `additionalProperties: false` 误拒。
 
 ### 2.9 `receipt.answer`（声明但**不设为必填**，不约束类型）
 
-- 为什么必须补：`docs/01-principle.md` §5 第 95 行把 `answer` 与 `rev` 一起列为回执组成，README 第 70 行示例里 `answer` 是请求的实际结果。
-- 与四条不变量的关系：`answer` **不是** I1/I2/I3/I6 的判定输入。声明它的唯一理由是：三份 schema 一律 `additionalProperties: false`，若不声明，README 第 62-72 行的回执示例会被直接拒，L4/L5 的内容无处承载。
-- 冲突与类型同 G1、G16。
+- 出处：`docs/01-principle.md` §5 第 95 行、README 第 70 行。缺口：G1（冲突）、G16（类型未定）。
+- 与不变量的关系：**不是** I1/I2/I3/I6 的判定输入。声明的唯一理由是 `additionalProperties: false` 下不声明会直接拒掉 README 第 62-72 行的回执示例，L4/L5 的内容无处承载。
 
 ### 2.10 `receipt.code` / `receipt.next`（声明，按 SPEC §5 第 54 行条件必填）
 
-- 为什么必须补：SPEC §5 第 54 行规定 `ok: false` 必须带 `code` 与 `next`；schema 用 `if (ok === false) then required: [code, next]` 表达该条件，`ok` 为真时不要求。
-- 与四条不变量的关系：这两项是**拒绝理由的载体**，不是判定输入本身。但 I2 的 E_SCOPE、I3 的 NEED_USER_CONFIRM、I6 的 E_STALE 都要靠 `code` 才能被机器分辨是「哪条不变量拒的」，缺了它，拒收只剩一个布尔值。
-- `code` 未用 `enum`：SPEC §8 的七个错误码与 §7 第 78 行的 `NEED_USER_CONFIRM` 不一致（G14），本阶段不裁决；`next` 类型未定（G15）。
+- 出处：SPEC §5 第 54 行（`ok: false` 必须带 `code` 与 `next`）、§8 第 83 行（错误码表）。缺口：G14（`NEED_USER_CONFIRM` 不在 §8 表内，故 `code` 未用 `enum`）、G15（`next` 类型未定）。
+- 与不变量的关系：不是判定输入，但是**拒绝理由的载体**——I2 的 E_SCOPE、I3 的 NEED_USER_CONFIRM、I6 的 E_STALE 全靠 `code` 才能被机器分辨是哪条不变量拒的。
+
+### 2.11 `send.confirm`（object，`{ by, order, scope, sig }`，scope 为 `plan.confirm` 时必填）· **实现补充**
+
+> **标注：本字段为实现补充（用户 2026-12-21 确认）。SPEC.md 与 docs/01-principle.md 均未定义该字段，SPEC §3 第 40 行、§7 第 78 行只提出「本人当次确认」这一要求，没有任何载体。**
+
+| 子字段 | 类型 | 语义 | 出处/依据 |
+| --- | --- | --- | --- |
+| `by` | string（did） | 被授权人 | 用户追加确认；其 did 与 `origin` 同源（代表层持该自然人密钥，SPEC §2 第 23 行） |
+| `order` | string | 绑定的单据 id | 用户追加确认；绑定到一单，防跨单复用（SPEC §4 第 49 行「单据不可复用」同理） |
+| `scope` | string（同 scope 六值枚举） | 本次动作 | 用户追加确认；绑定到一次动作，防跨域复用（SPEC §3 第 40 行） |
+| `sig` | string | 被授权人的 Ed25519 签名 | 用户追加确认：「必须能被 verify 用 Ed25519 独立验签，不能只是布尔」 |
+
+- 为什么必须补：I3 要求「高风险动作永远需要本人当次确认，不可被任何关系类型预先授予」，但原三份 schema 里没有任何字段能携带「这一次、对这一单、对这个动作」的确认。布尔字段不够——布尔是自称，无法区分「A 本人签的」与「B 的代表层自己填的」。
+- 不补：**I3 完全判不了**——只能判到「scope 是不是 `plan.confirm`」，判不了「本人是否当次确认过」，`partner` 的预授就能替代本人确认，正是 I3 要禁止的行为。
+- `scope == plan.confirm` 时由 `allOf/if-then` 强制 `confirm` 必填；普通域不要求，避免把低风险动作也拦在门外。
+- 附带的实现约定（缺口 G22）：`confirm.by` 必须等于本单据的 `origin`；`confirm.order` 等于 `order`；`confirm.scope` 等于 `scope`；签名对象是「除 `sig` 外全部字段的 RFC 8785 序列化」（复用 SPEC §5 第 55 行给回执定的签名对象口径）。这些绑定规则出自 I3 语义推导，**SPEC 未写**，需追认。
 
 ---
 
@@ -90,81 +106,84 @@
 
 | 字段 | 位置 | 复用理由 |
 | --- | --- | --- |
-| `amb` | send / receipt | 整数主版本，SPEC §10 第 95 行已定义，未新增版本枚举。 |
-| `order` | send / receipt | 已可承载「一单一终态」与「当次确认绑定到哪一单」，未新增 `order_id` 之类别名。 |
+| `amb` | send / receipt | 整数主版本，SPEC §10 第 95 行已定义。 |
+| `order` | send / receipt / confirm | 已承载「一单一终态」与「确认绑定到哪一单」，未新增 `order_id` 之类别名。 |
 | `from` / `to` | send | 已承载双方 did，未新增 `sender` / `recipient`。 |
-| `scope` | send | 已承载域；本阶段只把它收紧为文档出现的六个取值的 `enum`（`plan.confirm` / `message.relay` / `calendar.free_busy` / `todo.shared` / `plan.propose` / `presence.online`，SPEC §3 第 31-37 行），未新增 `ceiling` 字段。 |
-| `base` | send | 已是「发送方最后一次看到的对端版本」，I6 发送侧判定全部依赖它，未新增 `expected_rev`。 |
-| `ask` | send | 已承载请求内容，内部结构未定义（G7），本阶段不臆造。 |
-| `ok` / `at` / `by` | receipt | SPEC §5 第 53 行已定义；`by` 复用作「签名者 = 实际执行者」，未新增 `executor`。 |
+| `scope` | send / confirm | 已承载域；只收紧为文档出现的六个取值的 `enum`（SPEC §3 第 31-37 行），未新增 `ceiling` 字段。 |
+| `base` | send | 已是「发送方最后一次看到的对端版本」，I6 发送侧判定全依赖它，未新增 `expected_rev`。 |
+| `ask` | send | 已承载请求内容；内部结构未定义（G7），不臆造。 |
+| `ok` / `at` / `by` | receipt | SPEC §5 第 53 行已定义；`by` 复用作「签名者 = 实际执行者」。 |
 
 **刻意不新增的两类字段：**
 
-1. **关系类型（`type`）不进信封**。I2 的 `ceiling(type)` 由接收方本地账本求值（SPEC §3、§7 第 77 行；`docs/00-research.md` §1.2「关系只在用户侧」）。把关系类型塞进单据，等于让对方声明自己该被授什么，反而破坏 I2。因此 I2 的结构性依赖只有 `scope`，没有新字段。
-2. **对端当前版本不进回执之外的任何地方**。`base` 由发送方写、`rev` 由接收方在回执里写，其余版本信息属本地状态。未新增 `current_rev` 之类的字段。
+1. **关系类型（`type`）不进信封**。I2 的 `ceiling(type)` 由接收方本地账本求值（SPEC §3、§7 第 77 行；`docs/00-research.md` §1.2）。把关系类型写进单据等于让对方声明自己该被授什么，反而破坏 I2。所以 I2 的结构性依赖只有 `scope`。
+2. **对端当前版本不进信封**。`base` 由发送方写，`rev` 由接收方在回执里写，其余版本信息属本地状态。
 
 ---
 
 ## 4. 四条不变量 → 字段依赖摘要
 
-| 不变量 | 依赖字段 | 判定还缺什么（见第 6 节） |
+| 不变量 | 依赖字段 | 判定还缺什么（第 6 节） |
 | --- | --- | --- |
-| **I1 不可传递** | `card.did`、`card.publicKey`、`card.signatures[].protected`、`card.signatures[].signature`、`send.from`、`send.origin`、`send.sig` | 「签名者」是否由 `from` 派生（G3）；单据签名对象未规定（G11）、编码未定（G12） |
-| **I2 不可越权** | `send.scope`（enum 六值）+ 本地关系账本的 `type → ceiling`、`granted`、`revoked`（不入信封） | 三层判定的先后（G4）；关系类型由谁判定（SPEC §3 TODO） |
-| **I3 不可预授** | `send.scope`（识别高风险 `plan.confirm`）、`send.order`（当次确认必须绑定到一单、且不可复用） | **「本人当次确认」没有任何字段定义**（G5）——本阶段不臆造字段，故 I3 目前只能判到「是否属高风险」 |
+| **I1 不可传递** | `card.amb_ext.did`、`card.amb_ext.publicKey`、`card.signatures[].protected/.signature`、`send.from`、`send.origin`、`send.sig` | 「签名者」是否由 `from` 派生（G3）；单据签名对象未规定（G11）、编码未定（G12） |
+| **I2 不可越权** | `send.scope`（enum 六值）+ 本地账本的 `type → ceiling`、`granted`、`revoked`（不入信封） | 三层判定的先后（G4）；关系类型由谁判定（SPEC §3 第 42 行 TODO） |
+| **I3 不可预授** | `send.scope`（识别 `plan.confirm`）、`send.order`、**`send.confirm.by` / `.order` / `.scope` / `.sig`**（实现补充） | 身份归属与绑定规则未写进 SPEC（G22）；确认的有效期/单次性未定 |
 | **I6 版本不覆盖** | `send.base`、`send.deadline`、`receipt.order`、`receipt.rev`（声明未必填） | `base` 校验插在六步判定的哪一步（G2）；`rev` 必填性冲突（G1）；`base`/`rev` 编号格式与单调规则未定（G8） |
 
 ---
 
-## 5. 三份 schema 的 required 与 SPEC 必填清单的差异（一目了然）
+## 5. 三份 schema 的 required 与 SPEC 必填清单的差异
 
 | schema | `required` | 与 SPEC 的关系 |
 | --- | --- | --- |
-| card | `did`、`publicKey`、`signatures` | SPEC §2 只给了语义（did / ed25519 公钥 / signatures[]），未给字段名，本阶段全部取定 |
-| send | `amb`、`order`、`from`、`to`、`scope`、`base`、`ask`、**`origin`**、**`sig`**、**`deadline`** | 前 7 项 = SPEC §4 第 46 行；后 3 项为 I1/I6 判定所需，SPEC §4 漏列 |
+| card | `amb_ext`（内层 `did`、`publicKey`）、`signatures` | SPEC §2 只给语义，字段名与命名空间为本阶段取定；A2A 既有成员进白名单但**未**设为必填（A2A 自身的必填如 `name`/`version` 未强制，G21） |
+| send | `amb`、`order`、`from`、`to`、`scope`、`base`、`ask`、**`origin`**、**`sig`**、**`deadline`**（`scope == plan.confirm` 时再加 **`confirm`** 及其四个子字段） | 前 7 项 = SPEC §4 第 46 行；后 3 项为 I1/I6 判定所需；`confirm` 为用户确认的实现补充 |
 | receipt | `amb`、`order`、`ok`、`at`、`by`、`sig`（`ok:false` 时追加 `code`、`next`） | 严格等于 SPEC §5 第 53-54 行；`rev`/`answer` 声明为可选 |
 
 ---
 
-## 6. 未解决规范缺口清单（本阶段只记录，不解决）
+## 6. 未解决规范缺口清单（只记录，不解决）
 
-**判定顺序类（按用户口径，仅记录）**
+**判定顺序类**
 
-1. **G1 · `receipt.rev` / `answer` 冲突**：`docs/01-principle.md` §5 第 95 行、§7 第 155 行与 README 第 69-70 行把二者列为回执组成，SPEC §5 第 53 行必填清单没有。二者不能同时成立。本阶段处理：声明为可选属性，不设必填。后果：I6 回执侧只能「有 `rev` 就判、没有就跳过」。
-2. **G2 · I6 的 `base` 校验位置未定**：SPEC §7 第 73-79 行六步里没有 E_STALE 这一步，`base` 校验与过期校验（E_DEADLINE）插在第几步、谁先拒绝，需要在 §7 定稿。
-3. **G3 · I1 的「签名者」是否由 `from` 派生未定义**：若签名者身份来自 `from`，则 `origin ≠ from` 的比较与「签名者 ≠ from」的伪造无法区分；schema 同时要求 `from` 与 `origin`，一致性规则待定。
-4. **G4 · I2 的 `ceiling` / `granted` / `revoked` 三层顺序**：分散在 SPEC §7 第 3/4/5 步，不是同一次判定；三层的短路顺序（无关系 → 越上限 → 已授过）影响返回的错误码。SPEC §3 第 42 行 TODO（关系类型由谁判定）仍未解。
-5. **G5 · I3 的「本人当次确认」无字段定义**：SPEC §3 第 40 行、§7 第 78 行要求高风险动作必须带当次确认，但三份 schema 中没有任何字段承载它；§7 第 5 步还与 I4（账本已授）混同。本阶段**刻意不新增该字段**（避免臆造），I3 因此尚不可判。
+1. **G1 · `receipt.rev` / `answer` 冲突**：`docs/01-principle.md` §5 第 95 行、§7 第 155 行与 README 第 69-70 行列为回执组成，SPEC §5 第 53 行必填清单没有。本阶段：声明为可选、不设必填。后果：I6 回执侧只能「有 `rev` 就判、没有就跳过」。
+2. **G2 · I6 的 `base` 校验位置未定**：SPEC §7 第 73-79 行六步里没有 E_STALE 与 E_DEADLINE 这两步。`reference/verify.mjs` 暂用「验签 → origin → 关系 → ceiling → deadline → base → confirm」的顺序（见第 8 节），需与 §7 同步定稿。
+3. **G3 · I1 的「签名者」是否由 `from` 派生未定义**：若签名者身份来自 `from`，则「`origin ≠ from`」与「签名者 ≠ `from`」的伪造无法区分。
+4. **G4 · I2 的 `ceiling` / `granted` / `revoked` 三层顺序**：分散在 §7 第 3/4/5 步，不是同一次判定，短路顺序影响返回码；§3 第 42 行 TODO（关系类型由谁判定）未解。
+5. **G5 · I3 的「本人当次确认」在 SPEC 里仍无字段**：本阶段按用户确认以 `send.confirm`（实现补充）落地，但 SPEC §3 第 40 行、§7 第 78 行未收录该字段，§7 第 5 步与 I4（账本已授）仍混同——下次改 SPEC 时须把 `confirm` 写进 §4/§7。
 
 **字段与类型类**
 
-6. **G6 · I5 终态唯一是跨单据约束**：单份 schema 表达不了「同一 `order` 只能有一张终态回执」，需要实现侧按 `order` 去重。
-7. **G7 · `ask` 内部结构未定义**：若对 `ask` 也强制 `additionalProperties: false`，任何单据都会不合法；本阶段只在三份 schema 的根对象上强制。
+6. **G6 · I5 终态唯一是跨单据约束**：单份 schema 表达不了「同一 `order` 只能有一张终态回执」，需实现侧按 `order` 去重。
+7. **G7 · `ask` 内部结构未定义**：若对 `ask` 强制 `additionalProperties: false`，任何单据都会不合法；只在三份 schema 的根对象（及 `amb_ext`、`confirm`、`signatures` 这类结构已知的子对象）上强制。
 8. **G8 · `order` / `base` / `rev` 的编号格式与单调规则未定**：三者均为 `string`，I6 只能做相等比较，判不了「新版本是否向前」。
-9. **G9 · `deadline` 归属与必填性未定**：本阶段设为必填（I6 过期分支需要）；若 SPEC 定稿为可选，I6 的时间维度就只剩「有则判」。
-10. **G10 · `origin` 归属与必填性未定**：本阶段设为必填（I1 比较需要）；若改为从 `from` 派生，I1 的判定对象要重写（与 G3 联动）。
-11. **G11 · 单据自身的签名对象未规定**：SPEC §5 第 55 行只规定回执签名「除 `sig` 外全部字段的 RFC 8785 序列化」，单据没有同类条款；`send.sig` 目前只能约束为字符串。
-12. **G12 · `sig` 与 `signatures[]` 的编码未定**：JWS 序列化形态（扁平 / 紧凑 / 一般）、是否 base64url、是否 detached，SPEC 只写了「JWS + RFC 8785」。
-13. **G13 · 与 A2A v1.0 Agent Card 的成员冲突**：SPEC §2 第 24 行「对外声明用 A2A v1.0 的 Agent Card」，而 A2A v1.0 的卡还有 `name` / `description` / `version` / `capabilities` / `skills` / `supportedInterfaces[]` 等成员（`docs/00-research.md` §2.2 第 99 行，SPEC 未采用）。本 schema 在 `additionalProperties: false` 下只接受 amb 判定所需的三项，真实 A2A 卡会被拒。是 `$ref` 官方 schema 再叠约束，还是另设 amb 命名空间，需要定稿。
+9. **G9 · `deadline` 归属与必填性未定**：本阶段按 I6 设为必填；若 SPEC 定稿为可选，I6 时间维度退化为「有则判」。
+10. **G10 · `origin` 归属与必填性未定**：本阶段按 I1 设为必填；若改为从 `from` 派生，I1 的判定对象要重写（与 G3 联动）。
+11. **G11 · 单据自身的签名对象未规定**：SPEC §5 第 55 行只规定回执签名「除 `sig` 外全部字段的 RFC 8785 序列化」，单据无同类条款。
+12. **G12 · `sig` 与 `signatures[]` 的编码未定**：JWS 序列化形态（扁平/紧凑/一般）、是否 base64url、是否 detached，SPEC 只写「JWS + RFC 8785」。
+13. **G13 · 与 A2A v1.0 Agent Card 的成员冲突**（已按 2026-12-21 追加确认处理）：原 `additionalProperties: false` 会拒掉真实 A2A 卡。现改为顶层白名单（`name`/`description`/`version`/`protocolVersion`/`supportedInterfaces`/`provider`/`capabilities`/`skills`/`securitySchemes`/`security`/`defaultInputModes`/`defaultOutputModes`/`documentationUrl`/`iconUrl`/`signatures`）+ `amb_ext`；剩余问题转为 G21。
 14. **G14 · `code` 取值集合不闭合**：SPEC §8 第 83 行七个错误码没有 §7 第 78 行的 `NEED_USER_CONFIRM`，故未用 `enum`。
-15. **G15 · `next` 的类型与结构未定**：现为空约束（无 `type`），是字符串、对象还是 A2A 状态，待定。
+15. **G15 · `next` 的类型与结构未定**：现为空约束。
 16. **G16 · `answer` 的类型未定**：README 示例为对象，SPEC 未规定，现为空约束。
-17. **G17 · 公钥字段名与编码未定**：本阶段取 `publicKey` + base64url 无填充 43 字符；是否改用 JWK 或 multibase 需要 SPEC 追认。
-18. **G18 · `signatures[]` 内部结构未定**：本阶段按 JWS 扁平序列化取 `protected` + `signature`；是否需要 `header`、`kid`、多签名顺序规则，待定。
-19. **G19 · `did` 切片长度是否恒为 22 未规定**：schema 按 SPEC §2 第 23 行字面值 `{22}` 强制；若后续引入 multibase 前缀需同步改 schema。
-20. **G20 · L1–L5 送达分级没有对应字段**：SPEC §6、README 第 85-91 行给了五级，但回执里没有任何字段可标称级别；L5 目前只能靠「有签名回执」隐式表达。
+17. **G17 · 公钥字段名与编码未定**：取 `amb_ext.publicKey` + base64url 无填充 43 字符；是否改用 JWK/multibase 需追认。
+18. **G18 · `signatures[]` 内部结构未定**：取 JWS 扁平序列化的 `protected` + `signature`；是否需要 `header`/`kid`、多签名顺序规则，待定。
+19. **G19 · `did` 切片长度是否恒为 22 未规定**：schema 按 SPEC §2 第 23 行字面值 `{22}` 强制。
+20. **G20 · L1–L5 送达分级没有对应字段**：回执里没有字段可标称级别，L5 只能靠「有签名回执」隐式表达。
+21. **G21 · A2A 白名单只覆盖子集，且 A2A 自身必填未强制**：白名单成员清单需对照 A2A v1.0 官方 AgentCard 定义逐项复核（`supportedInterfaces`、`signatures` 有本仓库 `docs/00-research.md` §2.2 佐证，其余为 A2A 既有成员）；本 schema 未强制 `name`/`version` 等 A2A 必填项，也未见 `additionalInterfaces` 等可能的 v1.0 新成员。
+22. **G22 · `send.confirm` 的身份归属与绑定规则未写进 SPEC**：`by == origin`、`order`/`scope` 必须等于单据值、签名对象为 JCS(confirm − sig)，均由 I3 语义推导；G5 的 SPEC 侧缺口仍开。
+23. **G23 · `send.sig` 的必填性未定**：SPEC §4 第 46 行必填清单与 README 第 47-58 行示例均无 `sig`，本阶段按 I1 设为必填。
 
 ---
 
-## 7. 校验方式（无 npm 依赖）
+## 7. 校验方式与本次结果（无 npm 依赖）
 
-三份 schema 的合法性校验不进仓库依赖：JSON 解析用 Node 内置 `JSON.parse`，draft 2020-12 元校验用仓库外的临时 Python venv（`jsonschema`），不产生 `package.json` / `node_modules`。
+不向仓库引入任何依赖：JSON 解析用 Node 内置 `JSON.parse`，draft 2020-12 元校验与实例校验用仓库外临时 venv（`jsonschema`），仓库内无 `package.json` / `node_modules`。
 
 ```bash
-# 1) 合法 JSON（Node 内置，无依赖）
+# 1) 合法 JSON（Node 内置）
 node -e 'for (const f of ["schema/card.json","schema/send.json","schema/receipt.json"]) { JSON.parse(require("fs").readFileSync(f,"utf8")); console.log(f + ": JSON OK") }'
 
-# 2) draft 2020-12 元校验（临时 venv，装在 /tmp，不入仓库）
+# 2) draft 2020-12 元校验（临时 venv 在 /tmp）
 python3 -m venv /tmp/amb-schema-venv && /tmp/amb-schema-venv/bin/pip install -q jsonschema
 /tmp/amb-schema-venv/bin/python -c '
 import glob, json
@@ -176,4 +195,58 @@ for f in sorted(glob.glob("schema/*.json")):
     V.check_schema(d)
     print(f + ": draft 2020-12 OK, additionalProperties=false")
 '
+
+# 3) 行为校验：未知字段、顶层 amb 字段、confirm 条件必填等正反例
+/tmp/amb-schema-venv/bin/python /tmp/amb_check_behaviour.py
+
+# 4) fixtures 是否真的符合三份 schema（含 card 的 A2A 白名单与 amb_ext 命名空间）
+/tmp/amb-schema-venv/bin/python /tmp/amb_check_fixtures.py
+
+# 5) verify 阶段收口命令（零依赖）
+node reference/verify.mjs fixtures
 ```
+
+本次结果：1) 三份均 `JSON OK`；2) 三份均 `draft 2020-12 OK, additionalProperties=false`；3) 6 条 accept 全 PASS、11 条 reject 全 PASS（含「card 顶层出现 `did` 被拒」「`amb_ext` 内未知成员被拒」「`plan.confirm` 缺 `confirm` 被拒」「`confirm` 内未知字段被拒」）；4) 11 个 fixture 用例中 10 个完全符合 schema，1 个为**预期内**不符合（见第 8 节末）；5) `pass: 3/3`、`reject: 8/8`、`RESULT: OK`、退出码 0。
+
+---
+
+## 8. `reference/verify.mjs` 采用的判定顺序与签名对象（实现侧约定，G2 仍开放）
+
+判定顺序（任一失败即拒并返回一个 `code`）：
+
+| 步 | 检查 | 拒收码 | 不变量 |
+| --- | --- | --- | --- |
+| 0 | 结构/必填字段齐全（零依赖手写检查，等价于三份 schema 的 required 与枚举） | `E_SCHEMA`（实现诊断码，非 SPEC §8 码） | — |
+| 1 | 被验方身份自洽：`order.from == card.amb_ext.did`，且 `did == "did:amb:" + base64url(sha256(pubkey)).slice(0,22)` | `E_SIG` | I1 |
+| 2 | 卡自签：`card.signatures[0].signature` 对 JCS(card − signatures) 用卡内公钥验签 | `E_SIG` | I1 |
+| 3 | 单据验签：`order.sig` 对 JCS(order − sig) 用 `from` 的公钥验签 | `E_SIG` | I1 |
+| 4 | `origin == from`（签名者身份） | `E_FORWARD` | I1 |
+| 5 | 关系存在且未撤销（本地账本 fixture） | `E_NO_RELATION` | I4/§7 第 3 步 |
+| 6 | `scope` 在 `ceiling(type)` 内（SPEC §3 表） | `E_SCOPE` | I2 |
+| 7 | `deadline` 未过期 | `E_DEADLINE` | I6 |
+| 8 | `base == 本地账本当前 rev`（不等即拒，绝不静默合并） | `E_STALE` | I6 |
+| 9 | `scope == plan.confirm` 时：`confirm` 存在、`confirm.by == origin`、`confirm.order == order`、`confirm.scope == scope`、`confirm.sig` 对 JCS(confirm − sig) 进行**独立 Ed25519 验签** | `NEED_USER_CONFIRM` | I3 |
+| 10 | 全过 | `OK` | — |
+
+三处签名对象（JCS = RFC 8785 规范化 JSON）：单据 = `JCS(order − sig)`；卡 = `JCS(card − signatures)`；当次确认 = `JCS(confirm − sig)`。回执的签名对象由 SPEC §5 第 55 行直接规定，不在本次 verify 范围内（本阶段不实现回执验签）。
+
+`fixtures/` 契约：`pass/<case>/` 与 `reject/<case>/` 各含 `card.json`、`order.json`、`ledger.json`（`relation`/`granted`/`revoked`/`rev`）与 `expect.json`（`{"accept": true}` 或 `{"accept": false, "code": "E_..."}`）；reject 用例的目录名以 `I1_`/`I2_`/`I3_`/`I6_` 开头，写明违反哪条不变量。
+
+| 用例 | 构造 | 期望 | 不变量 |
+| --- | --- | --- | --- |
+| `pass/partner_calendar_free_busy` | partner + `calendar.free_busy`，`base` 与账本 `rev` 一致 | OK | — |
+| `pass/stranger_presence_online` | stranger + `presence.online`（§3 唯一允许项） | OK | I2 的边界正例 |
+| `pass/partner_plan_confirm_with_consent` | `plan.confirm` + 本人当次确认（真 Ed25519 签名） | OK | I3 正例 |
+| `reject/I1_forwarded_origin` | 签名者是 A，`origin` 写成 C（转发冒充） | E_FORWARD | I1 |
+| `reject/I1_forged_signature` | `from` 写 A，签名用 C 的私钥 | E_SIG | I1 |
+| `reject/I2_scope_over_ceiling` | friend 关系调 `todo.shared`（账本 `granted` 里有，但超出 ceiling） | E_SCOPE | I2 |
+| `reject/I3_plan_confirm_without_consent` | `plan.confirm` 完全没有 `confirm` | NEED_USER_CONFIRM | I3 |
+| `reject/I3_consent_by_not_origin` | `confirm.by` = C，且由 C 签名 | NEED_USER_CONFIRM | I3 |
+| `reject/I3_consent_signature_forged` | `confirm.by` = A（对得上），但签名用 C 的私钥 | NEED_USER_CONFIRM | I3 |
+| `reject/I6_stale_base` | `base=rev-17`，账本 `rev-18` | E_STALE | I6 |
+| `reject/I6_expired_deadline` | `deadline` 已过期 | E_DEADLINE | I6 |
+
+两处需要说明的实现细节：
+
+1. `reject/I3_plan_confirm_without_consent/order.json` 是**唯一一个预期不符合 schema 的 fixture**：schema 的 `if/then` 已经把「`scope == plan.confirm` ⇒ 必带 `confirm`」写进结构层，所以它在 schema 层就非法；保留它是为了单独验证 verify 的 I3 判定会回 `NEED_USER_CONFIRM` 而不是 `E_SCHEMA`（即 verify 不依赖 schema 校验器也能给出不变量码）。
+2. 变异测试（脚本在仓库外，未入库）：逐个注释掉 `origin` 比较、ceiling 检查、`confirm.sig` 验签、`base` 比较、`deadline` 比较、`order.sig` 验签，6 次变异都让对应 reject 用例从「被拒」变成「OK」，收口命令退出码变 1——说明这 6 项检查都是承重的，不是装饰。
