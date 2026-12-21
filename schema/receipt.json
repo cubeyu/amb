@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "amb/1 receipt",
+  "description": "对单据的执行结果回执，L5 的唯一凭据（SPEC §5「回执」；docs/01-principle.md §5）。required 严格等于 SPEC §5 第 53 行清单；rev/answer 见 G1。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["amb", "order", "ok", "at", "by", "sig"],
+  "properties": {
+    "amb": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "整数主版本（SPEC §5 第 53 行、§10 第 95 行）。"
+    },
+    "order": {
+      "type": "string",
+      "minLength": 1,
+      "description": "被回执的单据 ID（SPEC §5 第 53 行）；把它绑到一张单上，I5/I6 才谈得上有对象。"
+    },
+    "ok": {
+      "type": "boolean",
+      "description": "是否办成；false 时必须带 code 与 next（SPEC §5 第 53-54 行）。"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 毫秒 UTC（SPEC §5 第 53 行）。"
+    },
+    "by": {
+      "$ref": "#/$defs/did",
+      "description": "签名者 did = 实际执行者（SPEC §5 第 53 行；docs/01-principle.md §5 第 100 行）。"
+    },
+    "sig": {
+      "type": "string",
+      "minLength": 1,
+      "description": "签名对象 = 除 sig 外全部字段的 RFC 8785 规范化序列化（SPEC §5 第 53、55 行）；编码未定，见 G12。"
+    },
+    "code": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ok:false 时必填的拒绝原因，取值应来自 SPEC §8 第 83 行；§7 第 78 行的 NEED_USER_CONFIRM 未入该表，故未用 enum，见 G14。"
+    },
+    "next": {
+      "description": "ok:false 时必填的下一步建议（SPEC §5 第 54 行）；类型未定，本阶段不做约束，见 G15。"
+    },
+    "rev": {
+      "type": "string",
+      "minLength": 1,
+      "description": "执行后的新版本，下一单靠它续接、也是 I6 在回执侧的校验对象（docs/01-principle.md §5 第 101 行、§7 第 155-156 行），但 SPEC §5 必填清单未含，故此处不设为必填，见 G1。"
+    },
+    "answer": {
+      "description": "办理结果本体（docs/01-principle.md §5 第 95 行、README 第 70 行）；类型未定且不属于 I1/I2/I3/I6 的判定输入，见 G1、G16。"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["ok"],
+        "properties": {
+          "ok": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "required": ["code", "next"]
+      }
+    }
+  ],
+  "$defs": {
+    "did": {
+      "type": "string",
+      "pattern": "^did:amb:[A-Za-z0-9_-]{22}$"
+    }
+  }
+}
