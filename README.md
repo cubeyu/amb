@@ -127,6 +127,8 @@ amb 只做这一格，且只做三件事：**身份、关系域、单据回执**
 | 文件 | 内容 |
 | --- | --- |
 | `docs/01-principle.md` | **原理**：三个不对称、八条不变量、完整走查、五条反证 |
+| `docs/02-landscape.md` | 竞品格局：JoyAI / Muse Network / amb |
+| `docs/03-validated-hypotheses.md` | 被大厂证实过的猜想（背书记录） |
 | `SPEC.md` | amb/1 规范（草案 0.2） |
 | `docs/00-research.md` | 调研与选型证据（含 MEP 形态参考 §2.4） |
 
@@ -136,7 +138,7 @@ amb 只做这一格，且只做三件事：**身份、关系域、单据回执**
 
 | 路径 | 内容 |
 | --- | --- |
-| `docs/` | 原理与调研 |
+| `docs/` | 原理、格局与背书记录 |
 | `SPEC.md` | 规范 |
 | `schema/` | agent-card / order / receipt / grant 四份 JSON Schema（待建） |
 | `reference/` | 无依赖 Node 参考实现（待建） |
