@@ -5,9 +5,10 @@ import { createPrivateKey, sign } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { seal, open, b64u, unb64u } from './envelope.mjs';
-import { canonical, signDetached } from './identity.mjs';
+import { canonical, signDetached, verifyCard } from './identity.mjs';
 import { receive, holdForUser, confirmAndRun, settleReceipt } from './agent.mjs';
 import { Store } from './store.mjs';
+import { handleFriendRequest, handleFriendDecision, FRIEND_SCOPE, FRIEND_KINDS } from './friends.mjs';
 
 export const MAILBOX_MAX_PLAIN = 64 * 1024;
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -69,20 +70,30 @@ export async function ack(store, base, ids) {
   return call(base, '/api/amb/ack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ did: me.did, ts, ids, sig }) }, { retries: 2 });
 }
 
-/** 用对端 Agent Card 里的 X25519 公钥封信并投递。plaintext 可以是对象或字符串。 */
-export async function deposit(store, base, recipientDid, kind, orderId, scope, plaintext) {
+async function depositWithCard(store, base, recipientDid, kind, orderId, scope, card, bodyObj) {
   const me = store.identity();
-  const peer = store.peer(recipientDid);
-  if (!peer) throw new Error(`未配对：${recipientDid}`);
-  if (!peer.card.boxKey) throw new Error(`对端 ${recipientDid} 的 Agent Card 没有 boxKey，请让对端用新版重新 init 并重新交换卡片`);
-  const pt = Buffer.from(typeof plaintext === 'string' ? plaintext : JSON.stringify(plaintext), 'utf8');
+  if (!verifyCard(card) || card.did !== recipientDid) throw new Error(`对端 ${recipientDid} 的 Agent Card 无效`);
+  if (!card.boxKey) throw new Error(`对端 ${recipientDid} 的 Agent Card 没有 boxKey，请让对端用新版重新 init 并重新交换卡片`);
+  const pt = Buffer.from(typeof bodyObj === 'string' ? bodyObj : JSON.stringify(bodyObj), 'utf8');
   if (pt.length > MAILBOX_MAX_PLAIN) throw new Error(`明文超过 ${MAILBOX_MAX_PLAIN} 字节上限`);
-  const env = seal(peer.card.boxKey, pt);
+  const env = seal(card.boxKey, pt);
   const ts = nowSec();
   const body = { amb: 1, senderDid: me.did, recipientDid, kind, orderId, scope, ts, ciphertext: b64u(env) };
   body.sig = signDetached(body, me.privPkcs8);
   const j = await call(base, '/api/amb/mailbox', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return { ...j, size: env.length };
+}
+
+/** 用对端 Agent Card 里的 X25519 公钥封信并投递。bodyObj 可以是对象或字符串。 */
+export async function deposit(store, base, recipientDid, kind, orderId, scope, bodyObj) {
+  const peer = store.peer(recipientDid);
+  if (!peer) throw new Error(`未配对：${recipientDid}`);
+  return depositWithCard(store, base, recipientDid, kind, orderId, scope, peer.card, bodyObj);
+}
+
+/** 尚未把对方加入 peers 时（好友请求 / 回复）使用已验签的邀请内 Agent Card 投递。 */
+export async function depositCard(store, base, recipientDid, kind, orderId, scope, card, bodyObj) {
+  return depositWithCard(store, base, recipientDid, kind, orderId, scope, card, bodyObj);
 }
 
 /** 查某个单号的哈希见证链。 */
@@ -109,7 +120,8 @@ export async function sync(store, base, { runtime } = {}) {
   const me = store.identity();
   const report = {
     fetched: 0, opened: 0, acked: 0, accepted: [], held: [], rejected: [], executed: [],
-    receipts: [], receiptDetails: [], alreadyHandled: [], pushedOrders: 0, pushedReceipts: 0, errors: [],
+    receipts: [], receiptDetails: [], alreadyHandled: [], pushedOrders: 0, pushedReceipts: 0, pushedFriend: 0,
+    friends: [], friendRequests: [], friendRejected: [], friendErrors: [], errors: [],
   };
 
   const items = await fetchInbox(store, base);
@@ -159,6 +171,13 @@ export async function sync(store, base, { runtime } = {}) {
           report.receiptDetails.push({ order: obj.order, by: obj.by, ok: obj.ok, rev: obj.rev, answer: obj.answer, at: obj.at, ...(obj.ok ? {} : { code: obj.code, next: obj.next }) });
         }
         else report.errors.push({ id: item.id, order: obj.order, stage: 'receipt', code: v.code, message: v.next });
+      } else if (FRIEND_KINDS.includes(item.kind)) {
+        if (obj.kind !== item.kind || obj.from !== item.senderDid || obj.to !== me.did || item.scope !== FRIEND_SCOPE) throw new Error('好友消息与信封头不一致');
+        const r = item.kind === 'friend.request' ? handleFriendRequest(store, obj, me) : handleFriendDecision(store, obj, me);
+        ackIds.push(item.id); // 已验签的好友控制消息无论同意/拒绝/过期都消费掉，避免毒消息卡信箱
+        if (!r.ok) report.friendRejected.push({ id: item.id, kind: item.kind, requestId: obj.requestId || obj.id || null, code: r.code, message: r.message });
+        else if (item.kind === 'friend.request') report.friendRequests.push(r);
+        else report.friends.push(r);
       } else {
         throw new Error(`未知信件类型：${item.kind}`);
       }
@@ -184,6 +203,20 @@ export async function sync(store, base, { runtime } = {}) {
       report.pushedOrders++;
     } catch (e) {
       report.errors.push({ stage: 'push-order', order: order.order, code: e.code, message: e.message });
+    }
+  }
+
+  // 投出好友握手控制消息（friend.request / friend.accept / friend.decline）；邀请内 card 即可加密，不必先配对。
+  for (const f of store.list('friendOutbox')) {
+    const key = `friend:${f.order}`;
+    if (sent[key]) continue;
+    try {
+      const r = await depositCard(store, base, f.to, f.kind, f.order, f.scope, f.toCard, f.body);
+      sent[key] = r.id; writeSent(store, sent);
+      store.settle('friendOutbox', f.order);
+      report.pushedFriend++;
+    } catch (e) {
+      report.errors.push({ stage: 'push-friend', order: f.order, kind: f.kind, code: e.code, message: e.message });
     }
   }
 

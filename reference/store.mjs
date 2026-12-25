@@ -23,7 +23,7 @@ export class Store {
 
   static open(home) {
     const s = new Store(home);
-    for (const d of ['peers', 'inbox', 'outbox', 'receipts', 'rev']) mkdirSync(join(s.dir, d), { recursive: true });
+    for (const d of ['peers', 'inbox', 'outbox', 'receipts', 'rev', 'invites', 'friendRequests', 'friendOutgoing', 'friendOutbox']) mkdirSync(join(s.dir, d), { recursive: true });
     if (!existsSync(join(s.dir, 'grants.jsonl'))) writeFileSync(join(s.dir, 'grants.jsonl'), '');
     for (const r of RESOURCES) if (!existsSync(join(s.dir, 'rev', `${r}.txt`))) writeFileSync(join(s.dir, 'rev', `${r}.txt`), 'rev-0');
     return s;

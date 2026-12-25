@@ -7,10 +7,15 @@ import { createInterface } from 'node:readline';
 import { homedir } from 'node:os';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { join } from 'node:path';
 import { Store } from '../reference/store.mjs';
 import { judge } from '../reference/relation.mjs';
 import { send, confirmAndRun } from '../reference/agent.mjs';
 import { register, sync, witness } from '../reference/mailbox.mjs';
+import { inspectInvite } from '../reference/invite.mjs';
+import { listFriendRequests, listFriendOutgoing } from '../reference/friends.mjs';
+import { createInviteOnline, acceptInviteOnline, respondToFriendRequestOnline } from '../reference/friends-net.mjs';
+import { writeQrPng, renderQrBlocks } from '../reference/qr.mjs';
 
 const HOME = process.env.AMB_HOME || homedir();
 const BASE = (process.env.AMB_MAILBOX || 'http://127.0.0.1:8799').replace(/\/+$/, '');
@@ -88,6 +93,61 @@ const tools = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'amb_invite_create',
+    description: '生成一条一次性好友邀请链接和本地二维码 PNG（白底黑块，可扫码）。链接只含你的公开资料与签名，不含私钥；默认 24 小时有效、最多 7 天。生成后把 url 或 qrPngPath 发给想添加你的人；对方接受后你还需要调用 amb_sync 收到请求，再由本人 amb_friend_respond 同意，才真正成为好友。',
+    inputSchema: {
+      type: 'object',
+      properties: { ttlSeconds: { type: 'integer', minimum: 60, maximum: 604800, description: '有效期秒数，默认 86400，最大 604800（7 天）' } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'amb_invite_inspect',
+    description: '只验签查看邀请链接或二维码指向的内容：显示邀请者姓名、DID、有效期；不发送任何请求、不添加联系人。链接格式错误、签名无效或过期时 ok=false 并带 code。',
+    inputSchema: {
+      type: 'object',
+      properties: { link: { type: 'string', minLength: 1, maxLength: 4096, description: '完整邀请链接（#invite=...）或 ambinv1. token' } },
+      required: ['link'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'amb_invite_accept',
+    description: '接受别人的邀请链接：向邀请者发送端到端加密的好友请求。必须先调用 amb_invite_inspect 并把姓名/DID 告知用户、得到用户明确同意，才传 confirm=true。仅当对方之后本人同意，双边才互为好友；不会自动授予 message.relay / calendar 等权限。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        link: { type: 'string', minLength: 1, maxLength: 4096, description: '完整邀请链接或 ambinv1. token' },
+        confirm: { type: 'boolean', description: '用户已明确确认添加该邀请者为好友后传 true' },
+      },
+      required: ['link', 'confirm'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'amb_friend_requests',
+    description: '查看好友握手状态：incoming 是收到的好友请求（pending 才可表态），outgoing 是自己发出的邀请请求及其 accepted/declined/pending 状态。',
+    inputSchema: {
+      type: 'object',
+      properties: { pendingOnly: { type: 'boolean', description: 'incoming 只列 pending' } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'amb_friend_respond',
+    description: '本人对一条收到的好友请求表态：decision=accept 才建立本地 friend 关系并发送 friend.accept，decline 只回拒绝。调用前先把对方姓名、DID、请求 id 给用户看并取得明确同意，才传 confirm=true。接受好友不会自动 grant 任何资源权限，仍需 amb_grant 或 CLI grant 显式授权。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        requestId: { type: 'string', pattern: '^f-[A-Za-z0-9_-]{22}$', description: 'amb_friend_requests 的 incoming[].requestId，形如 f-xxxx' },
+        decision: { type: 'string', enum: ['accept', 'decline'], description: '同意或拒绝' },
+        confirm: { type: 'boolean', description: '用户已明确确认该决定后传 true' },
+      },
+      required: ['requestId', 'decision', 'confirm'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 async function callTool(name, args = {}) {
@@ -106,7 +166,10 @@ async function callTool(name, args = {}) {
     const inbox = store.list('inbox').map((o) => ({ order: o.order, from: o.from, scope: o.scope, kind: o.ask?.kind, text: o.ask?.text, base: o.base, needUser: !!o.needUser }));
     const outbox = store.list('outbox').map((o) => ({ order: o.order, to: o.to, scope: o.scope, base: o.base, kind: o.ask?.kind }));
     const receipts = store.list('receipts').map((r) => ({ order: r.order, to: r.to, scope: r.scope, ok: r.ok, rev: r.rev, answer: r.answer }));
-    return { ok: true, initialized: true, home: HOME, mailbox: BASE, identity: { did: me.did, name: me.name }, messageRev: store.rev('message'), peers, inbox, outbox, receipts };
+    return {
+      ok: true, initialized: true, home: HOME, mailbox: BASE, identity: { did: me.did, name: me.name }, messageRev: store.rev('message'), peers, inbox, outbox, receipts,
+      friendRequests: listFriendRequests(store, { pendingOnly: true }), friendOutgoing: listFriendOutgoing(store),
+    };
   }
 
   if (name === 'amb_register') {
@@ -169,6 +232,49 @@ async function callTool(name, args = {}) {
     return { ok: true, ...(await witness(BASE, { orderId: args.orderId })) };
   }
 
+  if (name === 'amb_invite_create') {
+    if (args.ttlSeconds !== undefined && (!Number.isInteger(args.ttlSeconds) || args.ttlSeconds < 60 || args.ttlSeconds > 604800)) throw new Error('ttlSeconds 必须是 60..604800 的整数');
+    const store = openStore();
+    const r = await createInviteOnline(store, BASE, args.ttlSeconds !== undefined ? { ttlSeconds: args.ttlSeconds } : {});
+    const qrPngPath = join(store.dir, 'invites', `${r.id}.png`);
+    writeQrPng(r.url, qrPngPath);
+    return { ...r, qrPngPath, qrText: renderQrBlocks(r.url), nextStep: '把 url 或 qrPngPath 发给对方；收到好友请求后运行 amb_sync / amb_friend_requests，再用 amb_friend_respond 由本人表态。' };
+  }
+
+  if (name === 'amb_invite_inspect') {
+    if (typeof args.link !== 'string' || !args.link.trim() || args.link.length > 4096) throw new Error('link 必须是非空字符串且不超过 4096 字符');
+    const r = inspectInvite(args.link.trim());
+    if (r.ok) { const { invite, token, ...summary } = r; return summary; }
+    return r;
+  }
+
+  if (name === 'amb_invite_accept') {
+    if (typeof args.link !== 'string' || !args.link.trim() || args.link.length > 4096) throw new Error('link 必须是非空字符串且不超过 4096 字符');
+    if (typeof args.confirm !== 'boolean') throw new Error('confirm 必须是布尔值');
+    const insp = inspectInvite(args.link.trim());
+    if (!insp.ok) return insp;
+    if (!args.confirm) return { ok: false, code: 'NEED_USER_CONFIRM', id: insp.id, name: insp.name, did: insp.did, expiresAt: insp.expiresAt, message: '向用户展示姓名和 DID 并取得明确同意后，以 confirm=true 重试发送好友请求' };
+    const store = openStore();
+    return await acceptInviteOnline(store, BASE, args.link.trim());
+  }
+
+  if (name === 'amb_friend_requests') {
+    if (args.pendingOnly !== undefined && typeof args.pendingOnly !== 'boolean') throw new Error('pendingOnly 必须是布尔值');
+    const store = openStore();
+    return { ok: true, incoming: listFriendRequests(store, { pendingOnly: args.pendingOnly === true }), outgoing: listFriendOutgoing(store) };
+  }
+
+  if (name === 'amb_friend_respond') {
+    if (typeof args.requestId !== 'string' || !/^f-[A-Za-z0-9_-]{22}$/.test(args.requestId)) throw new Error('requestId 格式不合法');
+    if (args.decision !== 'accept' && args.decision !== 'decline') throw new Error('decision 只能是 accept 或 decline');
+    if (typeof args.confirm !== 'boolean') throw new Error('confirm 必须是布尔值');
+    const store = openStore();
+    const rec = store.get('friendRequests', args.requestId);
+    if (!rec) throw new Error(`没有收到好友请求 ${args.requestId}`);
+    if (!args.confirm) return { ok: false, code: 'NEED_USER_CONFIRM', requestId: args.requestId, from: rec.from, name: rec.name, status: rec.status, message: '请用户明确同意或拒绝后，以 confirm=true 重试' };
+    return await respondToFriendRequestOnline(store, BASE, args.requestId, args.decision === 'accept');
+  }
+
   throw new Error(`未知工具：${name}`);
 }
 
@@ -192,8 +298,8 @@ async function processMessage(msg) {
       return reply({
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'amb-mailbox', version: '0.2.2' },
-        instructions: 'amb 是点对点端到端加密信箱。先用 amb_status 查看已配对的助理 DID；amb_send_message 发送聊天消息，稍后 amb_sync 读取回执里的回复（report.receiptDetails）；对方来信在 amb_inbox，用 amb_reply 回复。同步不会自动执行陌生请求。',
+        serverInfo: { name: 'amb-mailbox', version: '0.3.0' },
+        instructions: 'amb 是点对点端到端加密信箱。加新好友：amb_invite_create 生成一次性链接/二维码 → 对方 amb_invite_accept（须本人确认）→ 自己 amb_sync 后看 amb_friend_requests → 本人 amb_friend_respond 同意 → 对方 amb_sync 后互为好友。接受好友不自动授权任何 scope，仍须显式 grant。消息：amb_status 查看已配对助理 DID；amb_send_message 发送，稍后 amb_sync 读取 report.receiptDetails；对方来信在 amb_inbox，用 amb_reply 回复。同步不会自动执行陌生请求。',
       });
     }
     if (msg.method === 'notifications/initialized' || msg.method === 'notifications/cancelled') return null;

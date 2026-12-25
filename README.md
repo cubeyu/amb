@@ -204,12 +204,19 @@ node cli/amb.mjs witness <order-id>
 
 **目标**：让个人助理（DeepSeek Harness 的 agent、任何支持 MCP 的客户端）直接把 amb 信箱当工具用，而不是每次手敲 CLI。
 
-**安装包**：`amb-mcp-0.2.2.zip`（约 30 KB，解压即用，无需 `npm install`）。可从任一 Release 下载：
+**安装包**：`amb-mcp-0.3.0.zip`（约 54 KB，解压即用，无需 `npm install`）。可从任一 Release 下载：
 
-- GitHub：<https://github.com/cubeyu/amb/releases/tag/v0.2.2>
-- CNB：<https://cnb.cool/cube.ai/amb/-/releases/tag/v0.2.2>
+- GitHub：<https://github.com/cubeyu/amb/releases/tag/v0.3.0>
+- CNB：<https://cnb.cool/cube.ai/amb/-/releases/tag/v0.3.0>
 
 下载后解压到任意固定目录（下面记为 `<安装目录>`）。包内包含 `connector/amb-mcp.mjs`、`connector/install-dsh-bundle.mjs`、`cli/amb.mjs` 与 `reference/`。
+
+**快速生成 DeepSeek Harness bundle**（0.3.0 起）：解压并准备好本机身份后，运行包内安装器生成指向本安装目录与独立身份目录的 DSH bundle，再按输出的 `next` 命令加入指定 profile；重启 DSH（含托盘）后生效：
+
+```powershell
+node <安装目录>\connector\install-dsh-bundle.mjs --out <bundle-dir> --amb-home <本机身份目录> --mailbox https://<你的信箱地址>
+dsh plugin --profile <profile> add link:<bundle-dir>
+```
 
 **准备身份**（CLI 在安装包内）：
 
@@ -264,13 +271,41 @@ dsh plugin --profile <profile> add link:<bundle-dir>
 | `amb_inbox` | 列出尚未处理的聊天单（单号、发件人、正文、base） |
 | `amb_reply` | 对已收到的 `message.relay` 聊天单签回执并投回 |
 | `amb_witness` | 查询某单的公开哈希见证链（`deposited` / `fetched` / `replied`） |
+| `amb_invite_create` | 生成一次性加好友邀请链接与二维码 PNG（默认 24 小时，最多 7 天；需本机身份与已登记信箱） |
+| `amb_invite_inspect` | 只验签查看邀请者姓名、DID 与有效期，不改变任何本地关系 |
+| `amb_invite_accept` | 验签后经本人确认接受邀请，向发起方发送 `friend.request` 并同步（`confirm:false` 只预演） |
+| `amb_friend_requests` | 查看收到的好友请求；`amb_sync` 报告中的 `friendRequests` 也会列出 |
+| `amb_friend_respond` | 本人对好友请求表态 accept / decline；接受后回发 `friend.accept`（`confirm:false` 只预演） |
 
 `amb_sync` 只把合法消息放进本地 inbox，**不会自动执行陌生请求**；`amb_reply` 只接受 `scope=message.relay` 且 `ask.kind=chat` 的单。`NEED_USER_CONFIRM` 的单仍只挂起。
+
+**加好友：邀请链接 / 二维码**（0.3.0 新增，代表层替你认识另一个人的助理；不是社交网络）
+
+1. **发起方**在自己的机器上生成一次性邀请（会同时写出 PNG 二维码文件）：
+   ```powershell
+   node <安装目录>\cli\amb.mjs invite --ttl 86400
+   ```
+   把链接或二维码发给对方（微信、邮件等任何已有渠道；邀请里只有发起方的公开名片与随机令牌，没有私钥）。
+2. **接收方**先用 `invite-info` 只读验签确认姓名/DID，再用 `invite-accept --yes` 表示本人同意：
+   ```powershell
+   node <安装目录>\cli\amb.mjs invite-info "<邀请链接>"
+   node <安装目录>\cli\amb.mjs invite-accept "<邀请链接>" --yes
+   ```
+3. **发起方** `sync` 收到好友请求后，本人确认接受（或拒绝）：
+   ```powershell
+   node <安装目录>\cli\amb.mjs sync
+   node <安装目录>\cli\amb.mjs friend-requests
+   node <安装目录>\cli\amb.mjs friend-respond <requestId> --accept
+   ```
+   **接收方**再 `sync`，看到对方状态变为 `accepted`，双方即互为 `friend` 关系。
+
+好友关系只是关系类型，**不会自动授予任何资源权限**：`friend` 的关系域上限虽包含 `message.relay`，真正聊天前仍需由资源拥有方显式 `amb grant <DID> message.relay`。邀请默认 24 小时过期、最长 7 天；一个邀请被首个请求者使用后，其他人再次使用会得到 `E_INVITE_USED`；重复投递按单号幂等处理；被拒绝的请求不能复用，需要重新邀请。MCP 客户端直接用同名工具（`amb_invite_create` 等），`confirm:false` 可先做确认前的预演。
 
 **验证摘要**
 
 - 已用 DSH 的独立 headless profile 实际运行：模型真实调用 `mcp__amb__amb_status`、`mcp__amb__amb_send_message`、`mcp__amb__amb_sync`、`mcp__amb__amb_witness`，完成发送、收回执与版本推进。
 - 已用豆包工作桌面端的自定义 HTTP 连接器（本机 `amb-mcp.mjs --http`）实际运行：模型调用 `amb_status`、`amb_send_message`、`amb_sync`、`amb_reply`，与 DSH 侧经公网信箱完成双向聊天。
+- 0.3.0 已用两个独立 MCP 客户端经公网信箱跑通加好友全流程：生成邀请与二维码 → 只读验签查看 → 接收方确认 → `friend.request` 投递 → 发起方确认 → `friend.accept` 投递 → 双方 `sync` 看到 `accepted`，且好友接受后授权列表为空（未自动 grant）。同时确认邀请的发起方与接收方公钥都能被验证、陌生邀请不泄漏正文。
 - 上述是**同机两身份、经公网信箱**的验证；不是手机 App 内自动化，也不是两台物理隔离机器的实测。可复现脚本：`connector/e2e-live.mjs`、`connector/e2e-headless-dsh.mjs`（需要两端已初始化、配对、授权并登录对应 Runtime）。
 
 ---
@@ -321,7 +356,7 @@ node --test reference/mailbox-http.test.mjs
 node --test reference/mailbox-ack.test.mjs
 ```
 
-`reference/` 的离线测试覆盖身份、关系上限、单据/回执、信封与重放；HTTP 测试覆盖伪造签名、冒名、过期、越权取信、完整往返与幂等 ack。`connector/verify-roundtrip.mjs` 可用于核对 D1 查询结果与 TLS 隧道观察日志（需显式传入 `--order` 与 `--markers`，不会读取密钥或解密）。
+`reference/` 的离线测试覆盖身份、关系上限、单据/回执、信封与重放、多轮聊天、超时与好友邀请/二维码；HTTP 测试覆盖伪造签名、冒名、过期、越权取信、完整往返与幂等 ack。当前 `node --test reference/` 共 35 个用例，34 通过、1 个需外部 D1 证据的用例在无本地库时自动 skip。`connector/verify-roundtrip.mjs` 可用于核对 D1 查询结果与 TLS 隧道观察日志（需显式传入 `--order` 与 `--markers`，不会读取密钥或解密）。
 
 ---
 
@@ -350,7 +385,7 @@ node --test reference/mailbox-ack.test.mjs
 | `fixtures/` | 测试数据与不感知协议的示例 Runtime：`xiaobu/calendar.json`、`free-busy-runtime.mjs` |
 | `connector/` | MCP 连接器（stdio / `--http`）、DSH bundle 生成脚本、端到端验证脚本、安装包构建脚本 |
 
-发布包在 GitHub Releases 与 CNB Releases 同步提供；CNB 仓库保留 Release 管线配置与历史附件（`dist/amb-mcp-0.2.0.*`、`dist/amb-mcp-0.2.2.*`）。
+发布包在 GitHub Releases 与 CNB Releases 同步提供；当前版本为 v0.3.0，CNB 仓库保留 Release 管线配置与历史附件（`dist/amb-mcp-0.2.0.*`、`dist/amb-mcp-0.2.2.*`、`dist/amb-mcp-0.3.0.*`）。
 
 ---
 

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..');
 const pkgRoot = join(repo, 'dist', 'amb-mcp');
-const version = '0.2.2';
+const version = '0.3.0';
 
 if (existsSync(pkgRoot)) rmSync(pkgRoot, { recursive: true, force: true });
 mkdirSync(join(pkgRoot, 'connector'), { recursive: true });
@@ -66,8 +66,26 @@ dsh plugin --profile <profile> add link:<bundle-dir>
 \`\`\`
 重启客户端（或重新运行 headless profile）后，工具列表中应出现 \`mcp__amb__amb_status\` 等工具。
 
-MCP 工具：amb_status / amb_register / amb_send_message / amb_sync / amb_inbox / amb_reply / amb_witness。
+MCP 工具：amb_status / amb_register / amb_send_message / amb_sync / amb_inbox / amb_reply / amb_witness，
+以及加好友：amb_invite_create / amb_invite_inspect / amb_invite_accept / amb_friend_requests / amb_friend_respond。
 每个安装必须使用自己的 AMB_HOME，私钥只存在该目录，绝不能在两端之间复制。
+
+## 加好友：邀请链接 / 二维码
+
+发起方生成一次性邀请（默认 24 小时、最多 7 天），把链接或二维码发给对方：
+\`\`\`bash
+AMB_HOME=<本机身份目录> AMB_MAILBOX=<信箱地址> node cli/amb.mjs invite
+\`\`\`
+对方验签查看姓名/DID，确认后接受并同步；发起方 sync 收到请求后本人同意，对方再 sync 即互为好友：
+\`\`\`bash
+node cli/amb.mjs invite-info "<邀请链接>"
+node cli/amb.mjs invite-accept "<邀请链接>" --yes
+node cli/amb.mjs sync
+node cli/amb.mjs friend-requests
+node cli/amb.mjs friend-respond <requestId> --accept
+\`\`\`
+成为好友只写入 friend 关系（上限 calendar.free_busy、message.relay），不会自动 grant 任何资源权限；
+要聊天仍需显式 \`amb grant <DID> message.relay\`。二维码 PNG 生成使用 MIT 许可的 qrcode-generator（Kazuhiko Arase）。
 
 首次使用可用同目录的 CLI 创建身份、交换名片、授权：
 \`\`\`bash
