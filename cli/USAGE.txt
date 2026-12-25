@@ -1,0 +1,35 @@
+amb/1 — 对人委托协议的参考实现（不跑 daemon，全部是 ~/.amb 下的文件）
+
+用法：
+  amb init [--name 小布] [--home DIR]      建身份，打印 Agent Card（发给对端）
+  amb card                                 打印自己的 Agent Card
+  amb pair <card.json>                     导入对端 Agent Card（本人核对后）
+  amb peers                                已配对对端
+  amb relate <did> <type>                  关系类型：partner / family / colleague / friend / stranger
+  amb grant <did> <scope>                  授权一个域（见下方域列表）
+  amb revoke <did> <scope>                 撤销一个域
+  amb ledger                               打印关系账本（只追加）
+  amb send <did> <scope> '<ask-json>'      发单（base 自动取本地当前版本）
+  amb receive <order.json>                 收单：验签 → 判权 → 版本；通过进 inbox，否则回执
+  amb inbox / amb outbox                   收件箱 / 已发未回执
+  amb confirm <order-id> '<answer-json>'   本人确认后执行（高风险动作走这里）
+  amb run <order-id> -- <cmd...>           已授权的单交给 Runtime 命令；命令 stdout 的 JSON 作为 answer
+                                            例：amb run <id> -- node adapters/doubao.mjs -C fixtures/xiaobu
+                                                （豆包 CLI 当 Runtime；-C 指向含 calendar.json 的工作目录；可加 --model <ID>）
+  amb receipt <receipt.json>               发送方收回执（验签 + 版本前进）
+  amb register [base-url]                  登记 ed25519 公钥到 ClawBase 密文信箱
+  amb sync [base-url] [--runtime <cmd...>] 取信→解封→验签判权→ack；投出 outbox 的单与待发回执
+                                             --runtime 只对已授权(accept)的单自动执行；NEED_USER_CONFIRM 仍挂起
+  amb witness <order-id> [base-url]        查某单号的哈希见证链（deposited / fetched）
+  amb demo                                 两个临时目录跑一遍完整往返
+
+域（scope）与关系上限（有效授权 = 上限 ∩ 已授权 − 已撤销）：
+  partner     calendar.free_busy todo.shared plan.propose plan.confirm message.relay presence.online
+  family      calendar.free_busy todo.shared plan.propose presence.online
+  colleague   calendar.free_busy todo.shared plan.propose
+  friend      calendar.free_busy message.relay
+  stranger    presence.online
+  plan.confirm 任何关系都要本人当次确认，预授权无效。
+
+环境变量：AMB_HOME 覆盖家目录（测试/多身份用）；AMB_MAILBOX 指定信箱地址（默认 http://127.0.0.1:8799，本地 wrangler dev）。
+远程信箱：信封用对端 Agent Card 的 X25519 boxKey 加密（X25519 临时密钥 + HKDF-SHA256 + AES-256-GCM），私钥存 ~/.amb/box.key，不出本机；服务器只见密文、哈希与路由头 kind/orderId/scope/did。

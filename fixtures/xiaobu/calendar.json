@@ -1,0 +1,8 @@
+{
+  "owner": "小布",
+  "note": "测试用日程数据，供 Runtime 查询 free_busy 时参考",
+  "weekend": [
+    { "date": "2026-12-26", "day": "周六", "slots": [ { "from": "09:00", "to": "12:00", "status": "free" }, { "from": "14:00", "to": "18:00", "status": "busy", "what": "家庭聚会" } ] },
+    { "date": "2026-12-27", "day": "周日", "slots": [ { "from": "10:00", "to": "17:00", "status": "free" } ] }
+  ]
+}

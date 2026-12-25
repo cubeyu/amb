@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cubeyu.github.io/amb/schema/agent-card.schema.json",
+  "title": "amb/1 Agent Card",
+  "description": "代表层身份与公钥。对外声明用 A2A v1.0 Agent Card 骨架，signatures[] 走 JWS + RFC 8785 规范化。did:amb 只做本地索引，不做信任来源。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["amb", "did", "name", "publicKey", "createdAt"],
+  "properties": {
+    "amb": { "const": 1 },
+    "did": {
+      "type": "string",
+      "pattern": "^did:amb:[A-Za-z0-9_-]{22}$"
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "publicKey": {
+      "description": "ed25519 公钥，base64url 编码的 raw 32 字节",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "base": { "type": "string" },
+    "createdAt": { "$ref": "#/$defs/isoMsUtc" },
+    "signatures": {
+      "type": "array",
+      "maxItems": 1,
+      "items": { "$ref": "#/$defs/jws" }
+    }
+  },
+  "$defs": {
+    "isoMsUtc": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "jws": {
+      "type": "object",
+      "additionalProperties": "false",
+      "required": ["protected", "payload", "signature"],
+      "protected": { "type": "string" },
+      "payload": { "type": "string" },
+      "signature": { "type": "string" }
+    }
+  }
+}

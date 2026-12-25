@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cubeyu.github.io/amb/schema/order.schema.json",
+  "title": "amb/1 Order",
+  "description": "一次委托的完整单元。必填 amb/order/from/to/scope/base/ask；deadline 过期后对端不需处理；一个 order 只能有一次终态回执（I5）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["amb", "order", "from", "to", "scope", "base", "ask"],
+  "properties": {
+    "amb": { "const": 1 },
+    "order": {
+      "description": "单据唯一编号，格式 o-<base36 时间> -<4 位随机>",
+      "type": "string",
+      "pattern": "^o-[0-9a-z]+-[0-9a-z]{4}$"
+    },
+    "from": { "$ref": "#/$defs/did" },
+    "to": { "$ref": "#/$defs/did" },
+    "scope": { "$ref": "#/$defs/scope" },
+    "base": {
+      "description": "发送方最后一次看到的对方状态版本；对端用当前版本校验，不匹配即 E_STALE（I6）",
+      "type": "string",
+      "pattern": "^rev-[0-9]+$"
+    },
+    "ask": {
+      "description": "请求正文。具体形状由 scope 决定；本 schema 只约束它是一个对象。",
+      "type": "object"
+    },
+    "deadline": { "$ref": "#/$defs/isoMsUtc" },
+    "revoke": {
+      "description": "撤销单：引用被撤销的原单 order。撤销本身是新单据，不修改历史。",
+      "type": "string"
+    },
+    "sig": {
+      "description": "发送方代表层对除 sig 外全部字段 RFC 8785 规范化后的 ed25519 签名，base64url",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{86}$"
+    }
+  },
+  "$defs": {
+    "did": { "type": "string", "pattern": "^did:amb:[A-Za-z0-9_-]{22}$" },
+    "scope": {
+      "enum": [
+        "calendar.free_busy",
+        "todo.shared",
+        "plan.propose",
+        "plan.confirm",
+        "message.relay",
+        "presence.online"
+      ]
+    },
+    "isoMsUtc": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    }
+  }
+}

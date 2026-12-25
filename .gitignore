@@ -1,0 +1,19 @@
+# 本机身份、密钥与运行时状态
+.amb/
+.amb-*/
+*.key
+.env
+.env.*
+
+# 本机工作笔记与验收证据（含个人 DID、对话与路径）
+handoff.md
+规范流程.md
+evidence/
+
+# 本机生成的 DSH bundle（含本机路径与身份目录）
+connector/dsh-bundle/
+
+# 依赖与构建中间产物
+node_modules/
+dist/amb-mcp/
+dist/amb-mcp-0.2.1.zip

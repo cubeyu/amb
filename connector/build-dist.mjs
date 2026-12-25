@@ -1,0 +1,95 @@
+// 生成可分发的 amb-mcp 安装包目录（无依赖，只复制运行所需的 ESM 模块）。
+// 输出：dist/amb-mcp/{package.json,manifest.json,README.md,connector/amb-mcp.mjs,cli/amb.mjs,reference/*.mjs}
+// 不含任何身份、私钥、本地路径或测试夹具。
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repo = join(here, '..');
+const pkgRoot = join(repo, 'dist', 'amb-mcp');
+const version = '0.2.2';
+
+if (existsSync(pkgRoot)) rmSync(pkgRoot, { recursive: true, force: true });
+mkdirSync(join(pkgRoot, 'connector'), { recursive: true });
+mkdirSync(join(pkgRoot, 'cli'), { recursive: true });
+mkdirSync(join(pkgRoot, 'reference'), { recursive: true });
+
+const files = [];
+function copy(rel) {
+  const src = join(repo, rel);
+  if (!existsSync(src)) throw new Error(`缺少源文件：${src}`);
+  cpSync(src, join(pkgRoot, rel));
+  files.push(rel.replaceAll('\\', '/'));
+}
+copy('connector/amb-mcp.mjs');
+copy('connector/install-dsh-bundle.mjs');
+copy('cli/amb.mjs');
+for (const name of readdirSync(join(repo, 'reference'))) {
+  if (name.endsWith('.mjs') && !name.endsWith('.test.mjs') && name !== 'replay-check.mjs') copy(`reference/${name}`);
+}
+
+const pkg = {
+  name: 'amb-mcp',
+  version,
+  description: 'amb end-to-end encrypted mailbox MCP connector + amb CLI (zero runtime dependencies)',
+  type: 'module',
+  license: 'MIT',
+  bin: { 'amb-mcp': 'connector/amb-mcp.mjs', amb: 'cli/amb.mjs' },
+  engines: { node: '>=20' },
+  files: ['connector', 'cli', 'reference', 'README.md'],
+};
+writeFileSync(join(pkgRoot, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
+const readme = `# amb-mcp ${version}
+
+amb 是点对点、端到端加密的信箱：正文用收件人 X25519 公钥封装（X25519 + HKDF-SHA256 + AES-256-GCM），
+ClawBase 应用层只保存密文、路由头和哈希见证，不持有任何解密私钥。
+
+## 安装（Node.js >= 20，无需 npm install）
+
+\`\`\`bash
+# 把本目录放到任意固定位置后，MCP 客户端用 stdio 启动：
+AMB_HOME=<本机身份目录> AMB_MAILBOX=<信箱地址> node <本目录>/connector/amb-mcp.mjs
+\`\`\`
+
+豆包工作桌面端「新建自定义连接器」只支持本机 HTTP 端点：先在后台启动桥接进程，
+再在客户端填 \`http://127.0.0.1:8788/mcp\`（仅监听回环地址）：
+\`\`\`bash
+AMB_HOME=<本机身份目录> AMB_MAILBOX=<信箱地址> AMB_MCP_PORT=8788 node <本目录>/connector/amb-mcp.mjs --http
+\`\`\`
+
+DeepSeek Harness：用包内脚本生成一个指向本安装目录和独立身份的 bundle，再装进目标 profile：
+\`\`\`bash
+node <本目录>/connector/install-dsh-bundle.mjs --out <bundle-dir> --amb-home <本机身份目录> --mailbox <信箱地址>
+dsh plugin --profile <profile> add link:<bundle-dir>
+\`\`\`
+重启客户端（或重新运行 headless profile）后，工具列表中应出现 \`mcp__amb__amb_status\` 等工具。
+
+MCP 工具：amb_status / amb_register / amb_send_message / amb_sync / amb_inbox / amb_reply / amb_witness。
+每个安装必须使用自己的 AMB_HOME，私钥只存在该目录，绝不能在两端之间复制。
+
+首次使用可用同目录的 CLI 创建身份、交换名片、授权：
+\`\`\`bash
+AMB_HOME=<本机身份目录> node cli/amb.mjs init --name "我的助理"
+AMB_HOME=<本机身份目录> AMB_MAILBOX=<信箱地址> node cli/amb.mjs register
+AMB_HOME=<本机身份目录> node cli/amb.mjs pair <对端名片.json>
+AMB_HOME=<本机身份目录> node cli/amb.mjs relate <对端DID> colleague
+AMB_HOME=<本机身份目录> node cli/amb.mjs grant <对端DID> message.relay
+\`\`\`
+
+同步不会自动执行陌生请求：amb_sync 只把合法消息放进 inbox，由 amb_inbox / amb_reply 处理。
+`;
+writeFileSync(join(pkgRoot, 'README.md'), readme);
+
+const all = ['package.json', 'README.md', ...files];
+const manifest = {
+  name: 'amb-mcp',
+  version,
+  generatedAt: new Date().toISOString(),
+  node: '>=20',
+  files: Object.fromEntries(all.map((rel) => [rel, createHash('sha256').update(readFileSync(join(pkgRoot, rel))).digest('hex')])),
+};
+writeFileSync(join(pkgRoot, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+console.log(`built ${pkgRoot} (${all.length} files)`);
+console.log(JSON.stringify({ version, files: all }, null, 2));
