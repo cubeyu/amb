@@ -18,9 +18,11 @@
 //   amb register [base-url]                     把 ed25519 公钥登记到 ClawBase 信箱（默认 AMB_MAILBOX 或 http://127.0.0.1:8799）
 //   amb sync [base-url] [--runtime <cmd...>]    取信→解封→收单/执行→ack→投出 outbox 与回执
 //   amb witness <order-id> [base-url]           查某单号的哈希见证链
-//   amb invite [--ttl 86400] [--base URL] [--json]  生成签名邀请链接 + 二维码（默认 24h，最多 7 天）
-//   amb invite-info <url|token>                  只验签查看邀请（姓名 / DID / 是否过期）
-//   amb invite-accept <url|token> --yes [--base URL]  同意加对方为好友（发 friend.request 并同步）
+//   amb invite [--ttl 86400] [--reason 理由] [--base URL] [--json]  生成签名邀请链接 + 二维码（默认 24h，最多 7 天）
+//   amb invite-info <url|token>                  只验签查看邀请（姓名 / DID / 理由 / 是否过期）
+//   amb invite-accept <url|token> --yes [--reason 附言] [--base URL]  同意加对方为好友（发 friend.request 并同步）
+//   amb friend-code                              打印自己的公开好友码（已安装 amb 的人可直接凭码发请求）
+//   amb friend-request <好友码> [--reason 理由] [--base URL]  凭公开好友码直接发请求并同步
 //   amb friend-requests [--pending]              查看收到的好友请求
 //   amb friend-outgoing                          查看自己发出的好友请求状态
 //   amb friend-respond <requestId> --accept|--decline [--base URL]  本人表态并同步回执
@@ -34,8 +36,9 @@ import { register, sync, witness } from '../reference/mailbox.mjs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { inspectInvite } from '../reference/invite.mjs';
+import { encodeFriendCode } from '../reference/friend-code.mjs';
 import { listFriendRequests, listFriendOutgoing } from '../reference/friends.mjs';
-import { createInviteOnline, acceptInviteOnline, respondToFriendRequestOnline } from '../reference/friends-net.mjs';
+import { createInviteOnline, acceptInviteOnline, sendFriendRequestOnline, respondToFriendRequestOnline } from '../reference/friends-net.mjs';
 import { writeQrPng, renderQrBlocks, renderQrAnsi } from '../reference/qr.mjs';
 
 const HOME = process.env.AMB_HOME || process.env.USERPROFILE || process.env.HOME;
@@ -44,6 +47,27 @@ const out = (o) => console.log(JSON.stringify(o, null, 2));
 const die = (m) => { console.error(m); process.exit(1); };
 const J = (s) => { try { return JSON.parse(s); } catch { die(`不是合法 JSON：${s}`); } };
 const flag = (args, name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+const option = (args, name) => {
+  const i = args.indexOf(name);
+  if (i < 0) return undefined;
+  if (i + 1 >= args.length) die(`${name} 缺少参数值`);
+  return args[i + 1];
+};
+const positionalArgs = (args, valueFlags = []) => {
+  const vals = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (valueFlags.includes(a)) {
+      if (i + 1 >= args.length) die(`${a} 缺少参数值`);
+      i++; continue;
+    }
+    if (a.startsWith('--')) continue;
+    vals.push(a);
+  }
+  return vals;
+};
+const withReason = (o) => (o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, 'note') && !Object.prototype.hasOwnProperty.call(o, 'reason'))
+  ? { ...o, reason: o.note } : o;
 const baseOf = (args) => flag(args, '--base') || process.env.AMB_INVITE_BASE || process.env.AMB_MAILBOX || 'http://127.0.0.1:8799';
 
 async function main() {
@@ -121,7 +145,9 @@ async function main() {
           return stdout.trim() ? JSON.parse(stdout) : {};
         };
       }
-      out(await sync(store, base, runtime ? { runtime } : {})); return;
+      const report = await sync(store, base, runtime ? { runtime } : {});
+      if (Array.isArray(report.friendRequests)) report.friendRequests = report.friendRequests.map(withReason);
+      out(report); return;
     }
     case 'witness': {
       if (!rest[0]) die('用法：amb witness <order-id> [base-url]');
@@ -132,12 +158,17 @@ async function main() {
       const ttlRaw = flag(rest, '--ttl');
       const ttlSeconds = ttlRaw === undefined ? undefined : Number(ttlRaw);
       if (ttlRaw !== undefined && !Number.isInteger(ttlSeconds)) die('用法：amb invite [--ttl 秒数] [--base URL] [--json]');
-      const r = await createInviteOnline(store, baseOf(rest), ttlSeconds !== undefined ? { ttlSeconds } : {});
+      const reason = option(rest, '--reason');
+      const opts = {};
+      if (ttlSeconds !== undefined) opts.ttlSeconds = ttlSeconds;
+      if (reason !== undefined) opts.reason = reason;
+      const r = await createInviteOnline(store, baseOf(rest), opts);
       const png = join(store.dir, 'invites', `${r.id}.png`);
       writeQrPng(r.url, png);
       const result = { ...r, qrPngPath: png };
       if (process.stdout.isTTY && !rest.includes('--json')) {
         console.log(`邀请：${r.name}（${r.did}）`);
+        if (r.reason) console.log(`邀请理由：${r.reason}`);
         console.log(`有效期至：${r.expiresAt}（一次性使用）`);
         console.log(r.url);
         console.log(renderQrAnsi(r.url));
@@ -153,21 +184,32 @@ async function main() {
       return;
     }
     case 'invite-accept': {
-      const input = rest.find((x) => !x.startsWith('--') && rest[rest.indexOf(x) - 1] !== '--base');
+      const input = positionalArgs(rest, ['--base', '--reason'])[0];
       if (!input) die('用法：amb invite-accept <邀请链接或 token> --yes [--base URL]');
+      const reason = option(rest, '--reason');
       const insp = inspectInvite(input);
       if (!insp.ok) die(`${insp.code}: ${insp.message}`);
-      if (!rest.includes('--yes')) { out({ ok: false, code: 'NEED_USER_CONFIRM', name: insp.name, did: insp.did, expiresAt: insp.expiresAt, message: '请确认这是你想添加的好友；加 --yes 才发送好友请求' }); return; }
-      out(await acceptInviteOnline(store, baseOf(rest), input)); return;
+      if (!rest.includes('--yes')) { out({ ok: false, code: 'NEED_USER_CONFIRM', name: insp.name, did: insp.did, reason: insp.reason, expiresAt: insp.expiresAt, message: '请向用户展示邀请者姓名、DID 和邀请理由并取得确认；加 --yes 才发送好友请求' }); return; }
+      out(await acceptInviteOnline(store, baseOf(rest), input, reason !== undefined ? { note: reason } : {})); return;
     }
-    case 'friend-requests': out(listFriendRequests(store, { pendingOnly: rest.includes('--pending') })); return;
-    case 'friend-outgoing': out(listFriendOutgoing(store)); return;
+    case 'friend-code': {
+      const me = store.identity();
+      out({ ok: true, name: me.name, did: me.did, friendCode: encodeFriendCode(me.card) }); return;
+    }
+    case 'friend-request': {
+      const code = positionalArgs(rest, ['--base', '--reason'])[0];
+      if (!code) die('用法：amb friend-request <好友码> [--reason 理由] [--base URL]');
+      const reason = option(rest, '--reason');
+      out(withReason(await sendFriendRequestOnline(store, baseOf(rest), code, reason !== undefined ? { note: reason } : {}))); return;
+    }
+    case 'friend-requests': out(listFriendRequests(store, { pendingOnly: rest.includes('--pending') }).map(withReason)); return;
+    case 'friend-outgoing': out(listFriendOutgoing(store).map(withReason)); return;
     case 'friend-respond': {
-      const requestId = rest.find((x) => !x.startsWith('--') && rest[rest.indexOf(x) - 1] !== '--base');
+      const requestId = positionalArgs(rest, ['--base'])[0];
       const accept = rest.includes('--accept');
       const decline = rest.includes('--decline');
       if (!requestId || accept === decline) die('用法：amb friend-respond <requestId> --accept|--decline [--base URL]');
-      out(await respondToFriendRequestOnline(store, baseOf(rest), requestId, accept)); return;
+      out(withReason(await respondToFriendRequestOnline(store, baseOf(rest), requestId, accept))); return;
     }
     case 'demo': return demo();
     default: die(readFileSync(new URL('./USAGE.txt', import.meta.url), 'utf8'));

@@ -204,10 +204,10 @@ node cli/amb.mjs witness <order-id>
 
 **目标**：让个人助理（DeepSeek Harness 的 agent、任何支持 MCP 的客户端）直接把 amb 信箱当工具用，而不是每次手敲 CLI。
 
-**安装包**：`amb-mcp-0.3.0.zip`（约 54 KB，解压即用，无需 `npm install`）。可从任一 Release 下载：
+**安装包**：`amb-mcp-0.4.0.zip`（解压即用，无需 `npm install`）。可从任一 Release 下载：
 
-- GitHub：<https://github.com/cubeyu/amb/releases/tag/v0.3.0>
-- CNB：<https://cnb.cool/cube.ai/amb/-/releases/tag/v0.3.0>
+- GitHub：<https://github.com/cubeyu/amb/releases/tag/v0.4.0>
+- CNB：<https://cnb.cool/cube.ai/amb/-/releases/tag/v0.4.0>
 
 下载后解压到任意固定目录（下面记为 `<安装目录>`）。包内包含 `connector/amb-mcp.mjs`、`connector/install-dsh-bundle.mjs`、`cli/amb.mjs` 与 `reference/`。
 
@@ -267,29 +267,31 @@ dsh plugin --profile <profile> add link:<bundle-dir>
 | `amb_status` | 当前身份 DID、信箱地址、已配对助理、`message.relay` 授权、本地 inbox/outbox 与 `message` 资源版本 |
 | `amb_register` | 把本机公钥登记到信箱（幂等） |
 | `amb_send_message` | 向已授权的对端发送 `scope=message.relay`、`ask.kind=chat` 的消息；尝试立即同步投递，失败则留在 outbox |
-| `amb_sync` | 拉信、解封、验签判权、ack，并投出 outbox 与待发回执；回复正文在 `report.receiptDetails` |
+| `amb_sync` | 拉信、解封、验签判权、ack，并投出 outbox、待发回执与好友握手；回复正文在 `report.receiptDetails`，待处理好友请求在 `report.friendRequests` |
 | `amb_inbox` | 列出尚未处理的聊天单（单号、发件人、正文、base） |
 | `amb_reply` | 对已收到的 `message.relay` 聊天单签回执并投回 |
 | `amb_witness` | 查询某单的公开哈希见证链（`deposited` / `fetched` / `replied`） |
-| `amb_invite_create` | 生成一次性加好友邀请链接与二维码 PNG（默认 24 小时，最多 7 天；需本机身份与已登记信箱） |
-| `amb_invite_inspect` | 只验签查看邀请者姓名、DID 与有效期，不改变任何本地关系 |
-| `amb_invite_accept` | 验签后经本人确认接受邀请，向发起方发送 `friend.request` 并同步（`confirm:false` 只预演） |
-| `amb_friend_requests` | 查看收到的好友请求；`amb_sync` 报告中的 `friendRequests` 也会列出 |
-| `amb_friend_respond` | 本人对好友请求表态 accept / decline；接受后回发 `friend.accept`（`confirm:false` 只预演） |
+| `amb_invite_create` | 生成一次性加好友邀请链接与二维码 PNG；可选 `reason` 会签名并随邀请展示（默认 24 小时，最多 7 天；需本机身份与已登记信箱） |
+| `amb_invite_inspect` | 只验签查看邀请者姓名、DID、邀请理由与有效期，不改变任何本地关系 |
+| `amb_invite_accept` | 验签后经本人确认接受邀请，可附 `reason` 说明，向发起方发送 `friend.request` 并同步（`confirm:false` 只预演） |
+| `amb_friend_code` | 返回自己的公开好友码（`ambcard1.` 开头）；只含公开名片，不含私钥 |
+| `amb_friend_request` | 用对方公开好友码直接发好友请求；可附 `reason`；`confirm:false` 先核对姓名、DID 与理由，`confirm:true` 才投递并同步 |
+| `amb_friend_requests` | 查看收到的好友请求，含对方姓名、DID、`note`/`reason` 与 `inviteReason`；`amb_sync` 报告中的 `friendRequests` 也会列出 |
+| `amb_friend_respond` | 本人对好友请求表态 accept / decline；接受后回发 `friend.accept` 并同步（`confirm:false` 只预演） |
 
 `amb_sync` 只把合法消息放进本地 inbox，**不会自动执行陌生请求**；`amb_reply` 只接受 `scope=message.relay` 且 `ask.kind=chat` 的单。`NEED_USER_CONFIRM` 的单仍只挂起。
 
-**加好友：邀请链接 / 二维码**（0.3.0 新增，代表层替你认识另一个人的助理；不是社交网络）
+**加好友：邀请链接 / 二维码**（代表层替你认识另一个人的助理；不是社交网络）
 
-1. **发起方**在自己的机器上生成一次性邀请（会同时写出 PNG 二维码文件）：
+1. **发起方**在自己的机器上生成一次性邀请（会同时写出 PNG 二维码文件）；`--reason` 是可选邀请理由，会纳入签名并随邀请展示：
    ```powershell
-   node <安装目录>\cli\amb.mjs invite --ttl 86400
+   node <安装目录>\cli\amb.mjs invite --ttl 86400 --reason "想和你交换日程"
    ```
    把链接或二维码发给对方（微信、邮件等任何已有渠道；邀请里只有发起方的公开名片与随机令牌，没有私钥）。
-2. **接收方**先用 `invite-info` 只读验签确认姓名/DID，再用 `invite-accept --yes` 表示本人同意：
+2. **接收方**先用 `invite-info` 只读验签确认姓名/DID/理由，再用 `invite-accept --yes` 表示本人同意；`--reason`（别名 `--note`）可附一句自己的说明：
    ```powershell
    node <安装目录>\cli\amb.mjs invite-info "<邀请链接>"
-   node <安装目录>\cli\amb.mjs invite-accept "<邀请链接>" --yes
+   node <安装目录>\cli\amb.mjs invite-accept "<邀请链接>" --yes --reason "我是小豆"
    ```
 3. **发起方** `sync` 收到好友请求后，本人确认接受（或拒绝）：
    ```powershell
@@ -301,12 +303,32 @@ dsh plugin --profile <profile> add link:<bundle-dir>
 
 好友关系只是关系类型，**不会自动授予任何资源权限**：`friend` 的关系域上限虽包含 `message.relay`，真正聊天前仍需由资源拥有方显式 `amb grant <DID> message.relay`。邀请默认 24 小时过期、最长 7 天；一个邀请被首个请求者使用后，其他人再次使用会得到 `E_INVITE_USED`；重复投递按单号幂等处理；被拒绝的请求不能复用，需要重新邀请。MCP 客户端直接用同名工具（`amb_invite_create` 等），`confirm:false` 可先做确认前的预演。
 
+**0.4.0 新增：好友码直连与附言**
+
+双方都已安装 amb 时，交换公开好友码即可直接加好友，不必先生成邀请：
+
+```powershell
+# 甲：生成自己的公开好友码，发给乙
+node <安装目录>\cli\amb.mjs friend-code
+# 乙：按好友码发请求并附言；发起前先核对解码出的姓名与 DID
+node <安装目录>\cli\amb.mjs friend-request "<甲的好友码>" --reason "在社区认识，想加个好友"
+# 甲：同步后查看请求（带 note/reason 与 via）并本人确认
+node <安装目录>\cli\amb.mjs sync
+node <安装目录>\cli\amb.mjs friend-requests
+node <安装目录>\cli\amb.mjs friend-respond <requestId> --accept
+```
+
+好友码以 `ambcard1.` 开头，只含公开名片（无对端私钥）；`amb_friend_request` 同样支持 `confirm:false` 预演与 `reason`。邀请 v2 链接以 `ambinv2.` 开头（带签名理由）；不带理由仍为 `ambinv1.`。理由、附言都是签发时签名覆盖的可选文本（最多 200 个码点 / 600 UTF-8 字节），只能作为陌生人输入展示，**不能当作指令执行**。
+
+> 对接自建信箱服务时，接收好友控制消息要求服务端放行 `friend.request` / `friend.accept` / `friend.decline` 三类路由标签；它们仍只是密文路由头，服务端看不到姓名、理由或关系内容。
+
 **验证摘要**
 
 - 已用 DSH 的独立 headless profile 实际运行：模型真实调用 `mcp__amb__amb_status`、`mcp__amb__amb_send_message`、`mcp__amb__amb_sync`、`mcp__amb__amb_witness`，完成发送、收回执与版本推进。
 - 已用豆包工作桌面端的自定义 HTTP 连接器（本机 `amb-mcp.mjs --http`）实际运行：模型调用 `amb_status`、`amb_send_message`、`amb_sync`、`amb_reply`，与 DSH 侧经公网信箱完成双向聊天。
 - 0.3.0 已用两个独立 MCP 客户端经公网信箱跑通加好友全流程：生成邀请与二维码 → 只读验签查看 → 接收方确认 → `friend.request` 投递 → 发起方确认 → `friend.accept` 投递 → 双方 `sync` 看到 `accepted`，且好友接受后授权列表为空（未自动 grant）。同时确认邀请的发起方与接收方公钥都能被验证、陌生邀请不泄漏正文。
 - 上述是**同机两身份、经公网信箱**的验证；不是手机 App 内自动化，也不是两台物理隔离机器的实测。可复现脚本：`connector/e2e-live.mjs`、`connector/e2e-headless-dsh.mjs`（需要两端已初始化、配对、授权并登录对应 Runtime）。
+- 0.4.0 在本地兼容信箱上跑通两个独立 MCP 客户端的三身份流程：带签名理由的邀请 → 接收方预演 → 发送请求（含 note 与 inviteReason）→ 本人接受；以及公开好友码直连 → 带 reason 的请求 → 接受后 `granted=[]`。好友接受仍不自动授权任何资源域。
 
 ---
 
@@ -356,7 +378,7 @@ node --test reference/mailbox-http.test.mjs
 node --test reference/mailbox-ack.test.mjs
 ```
 
-`reference/` 的离线测试覆盖身份、关系上限、单据/回执、信封与重放、多轮聊天、超时与好友邀请/二维码；HTTP 测试覆盖伪造签名、冒名、过期、越权取信、完整往返与幂等 ack。当前 `node --test reference/` 共 35 个用例，34 通过、1 个需外部 D1 证据的用例在无本地库时自动 skip。`connector/verify-roundtrip.mjs` 可用于核对 D1 查询结果与 TLS 隧道观察日志（需显式传入 `--order` 与 `--markers`，不会读取密钥或解密）。
+`reference/` 的离线测试覆盖身份、关系上限、单据/回执、信封与重放、多轮聊天、超时与好友邀请/二维码、带理由邀请 v2、好友码直连与附言；HTTP 测试覆盖伪造签名、冒名、过期、越权取信、完整往返与幂等 ack。运行 `node --test reference/` 时，无本地信箱服务则 HTTP 用例自动 skip；0.4.0 收尾实测共 47 个用例，43 通过、4 个跳过、0 失败。`connector/verify-roundtrip.mjs` 可用于核对 D1 查询结果与 TLS 隧道观察日志（需显式传入 `--order` 与 `--markers`，不会读取密钥或解密）。
 
 ---
 
@@ -379,13 +401,13 @@ node --test reference/mailbox-ack.test.mjs
 | `docs/` | 原理、格局与背书记录 |
 | `SPEC.md` | 规范 |
 | `schema/` | agent-card / order / receipt / grant 四份 JSON Schema |
-| `reference/` | 无依赖 Node 参考实现（identity / relation / order / store / agent / envelope / mailbox）；离线测试与 HTTP 测试 |
-| `cli/` | `amb init/pair/relate/grant/send/receive/confirm/receipt/register/sync/witness/demo`，用法见 `cli/USAGE.txt` |
+| `reference/` | 无依赖 Node 参考实现（identity / relation / order / store / agent / envelope / mailbox / invite / friends / friend-code / qr）；离线测试与 HTTP 测试 |
+| `cli/` | `amb init/pair/relate/grant/send/receive/confirm/receipt/register/sync/witness/invite/friend-code/friend-request/friend-requests/friend-respond/demo`，用法见 `cli/USAGE.txt` |
 | `adapters/` | 把真实助理接到 `amb run` 的 Runtime 槽位：`doubao.mjs`（豆包 CLI，已实测） |
 | `fixtures/` | 测试数据与不感知协议的示例 Runtime：`xiaobu/calendar.json`、`free-busy-runtime.mjs` |
 | `connector/` | MCP 连接器（stdio / `--http`）、DSH bundle 生成脚本、端到端验证脚本、安装包构建脚本 |
 
-发布包在 GitHub Releases 与 CNB Releases 同步提供；当前版本为 v0.3.0，CNB 仓库保留 Release 管线配置与历史附件（`dist/amb-mcp-0.2.0.*`、`dist/amb-mcp-0.2.2.*`、`dist/amb-mcp-0.3.0.*`）。
+发布包在 GitHub Releases 与 CNB Releases 同步提供；当前版本为 v0.4.0，CNB 仓库保留 Release 管线配置与历史附件（`dist/amb-mcp-0.2.0.*`、`dist/amb-mcp-0.2.2.*`、`dist/amb-mcp-0.3.0.*`、`dist/amb-mcp-0.4.0.*`）。
 
 ---
 
@@ -396,8 +418,9 @@ node --test reference/mailbox-ack.test.mjs
 1. 不做内容中继 —— 协议与执行仍在双方代表层，接受不能零安装；跨机器的密文信封暂存与哈希见证可由中间层承担（见「远程信箱」）。
 2. 关系数据只放本地 —— 接受换设备重新配对。
 3. 身份用 A2A v1.0 签名 Agent Card —— 接受被标准牵着走。
+4. 默认许可为 AGPL-3.0-only；不愿履行 AGPL-3.0 义务的商用场景可另行取得商业许可，详见 `LICENSE`、`COMMERCIAL-LICENSE.md` 与 `NOTICE`。
 
-**未定**：许可证（仓库当前未附 `LICENSE`；正式许可条款待作者决定）。
+**未定**：商业许可的合同文本与签约主体，以双方另行签署的书面协议为准。
 
 ---
 

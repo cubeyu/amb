@@ -30,7 +30,7 @@ const jsonQuote = (s) => JSON.stringify(String(s));
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'package.json'), JSON.stringify({
   name: 'amb-mcp-bundle',
-  version: '0.3.0',
+  version: '0.4.0',
   private: true,
   type: 'module',
   description: 'amb 密文信箱 MCP 连接器（DeepSeek Harness bundle）',

@@ -21,10 +21,12 @@ amb/1 — 对人委托协议的参考实现（不跑 daemon，全部是 ~/.amb �
   amb sync [base-url] [--runtime <cmd...>] 取信→解封→验签判权→ack；投出 outbox 的单与待发回执
                                              --runtime 只对已授权(accept)的单自动执行；NEED_USER_CONFIRM 仍挂起
   amb witness <order-id> [base-url]        查某单号的哈希见证链（deposited / fetched）
-  amb invite [--ttl 86400] [--base URL] [--json]  生成签名邀请链接与二维码 PNG（默认 24h，最多 7 天）
-  amb invite-info <url|token>              只验签查看邀请（姓名 / DID / 有效期）
-  amb invite-accept <url|token> --yes [--base URL]  同意加邀请者为好友，发送 friend.request 并同步
-  amb friend-requests [--pending]          查看收到的好友请求
+  amb invite [--ttl 86400] [--reason 理由] [--base URL] [--json]  生成签名邀请链接与二维码 PNG（默认 24h，最多 7 天）
+  amb invite-info <url|token>              只验签查看邀请（姓名 / DID / 有效期 / 理由）
+  amb invite-accept <url|token> --yes [--reason 附言] [--base URL]  同意加邀请者为好友，发送 friend.request 并同步
+  amb friend-code                          打印自己的公开好友码（ambcard1. 开头，不含私钥）
+  amb friend-request <好友码> [--reason 理由] [--base URL]  凭公开好友码直接发请求并同步
+  amb friend-requests [--pending]          查看收到的好友请求（含附言 / 邀请理由）
   amb friend-outgoing                      查看自己发出的好友请求状态
   amb friend-respond <requestId> --accept|--decline [--base URL]  本人表态并同步
   amb demo                                 两个临时目录跑一遍完整往返
